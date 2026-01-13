@@ -1,0 +1,15 @@
+# Thư viện giao diện
+customtkinter>=5.2.1
+Pillow>=10.1.0
+
+# Thư viện xử lý hình ảnh và nhận diện khuôn mặt
+opencv-python>=4.8.0
+opencv-contrib-python>=4.8.0
+numpy>=1.24.0
+
+# Thư viện xuất Excel và vẽ đồ thị
+openpyxl>=3.1.0
+matplotlib>=3.7.0
+
+# Lưu ý: sqlite3 đã có sẵn trong Python, không cần cài thêm
+# Lưu ý: winsound đã có sẵn trên Windows, không cần cài thêm

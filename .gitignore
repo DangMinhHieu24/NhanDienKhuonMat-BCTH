@@ -1,0 +1,44 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environment
+.venv/
+venv/
+ENV/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Database (giữ cấu trúc, không push data)
+data/database.db
+data/faces/*.jpg
+data/faces/*.png
+data/faces/*.jpeg
+data/faces/*.yml
+data/faces/*.pkl
+
+# Model trained (sẽ được tạo lại khi chạy)
+data/faces/trained_model.yml
+data/faces/label_mapping.pkl
+
+# Exports (file xuất)
+data/exports/*.xlsx
+data/exports/*.xls
+
+# Logs
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Temp files
+*.tmp
+*.temp

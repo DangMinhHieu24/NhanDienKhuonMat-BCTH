@@ -1,0 +1,6 @@
+# Thư mục data
+# Chứa database và ảnh khuôn mặt
+
+# Các file trong thư mục này:
+# - database.db: Cơ sở dữ liệu SQLite
+# - faces/: Thư mục chứa ảnh khuôn mặt đã đăng ký
