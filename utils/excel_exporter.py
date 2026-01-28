@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from openpyxl import Workbook
 from openpyxl.styles import Font, Alignment, Border, Side, PatternFill
 from openpyxl.utils import get_column_letter
-from config import DATA_DIR
+from config import DATA_DIR, ATTENDANCE_START_TIME, ATTENDANCE_LATE_THRESHOLD
 
 
 class ExcelExporter:
@@ -384,8 +384,22 @@ class ExcelExporter:
             # Giờ đến
             if user_id in first_appearance:
                 time_str = first_appearance[user_id].strftime('%H:%M:%S')
-                status = "Có mặt"
-                status_color = "16A34A"  # Green
+                # Parse attendance time
+                start_h, start_m = map(int, ATTENDANCE_START_TIME.split(':'))
+                start_time = datetime.strptime(f"{start_h}:{start_m}", "%H:%M").time()
+                
+                checkin_time = first_appearance[user_id].time()
+                checkin_dt = datetime.combine(datetime.today(), checkin_time)
+                start_dt = datetime.combine(datetime.today(), start_time)
+                
+                diff_minutes = (checkin_dt - start_dt).total_seconds() / 60
+                
+                if diff_minutes <= ATTENDANCE_LATE_THRESHOLD:
+                    status = "Đúng giờ"
+                    status_color = "16A34A"
+                else:
+                    status = f"Muộn {int(diff_minutes)}p"
+                    status_color = "F59E0B"  # Warning color
             else:
                 time_str = "-"
                 status = "Vắng"

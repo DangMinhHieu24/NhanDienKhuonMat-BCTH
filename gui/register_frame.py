@@ -3,7 +3,9 @@ Frame đăng ký khuôn mặt - Phiên bản nâng cao
 Hỗ trợ chụp nhiều ảnh (5-10 ảnh) để tăng độ chính xác nhận diện
 """
 import customtkinter as ctk
+from customtkinter import filedialog # Add this
 import cv2
+import numpy as np # Add this for imdecode
 from PIL import Image, ImageTk
 import threading
 import time
@@ -82,6 +84,13 @@ class RegisterFrame(ctk.CTkFrame):
         )
         self.btn_auto_capture.pack(side="left", padx=3)
         self.btn_auto_capture.configure(state="disabled")
+
+        self.btn_upload = ModernButton(
+            cam_controls, text="📂 Chọn ảnh",
+            command=self.choose_images,
+            style="secondary", width=110
+        )
+        self.btn_upload.pack(side="left", padx=3)
         
         # Progress bar cho chế độ tự động
         progress_frame = ctk.CTkFrame(camera_card, fg_color="transparent")
@@ -204,35 +213,26 @@ class RegisterFrame(ctk.CTkFrame):
         self.btn_clear = ModernButton(
             btn_frame, text="🔄 Xóa form",
             command=self.clear_form,
-            style="secondary", width=150
+            style="warning", width=150
         )
         self.btn_clear.pack(side="left", padx=5)
         
         # Hướng dẫn - Phiên bản mới
-        guide_frame = ctk.CTkFrame(form_card, fg_color=COLORS["dark"], corner_radius=10)
+        guide_frame = ctk.CTkFrame(form_card, fg_color="transparent")
         guide_frame.pack(fill="x", padx=20, pady=(0, 20))
         
-        guide_text = f"""💡 Hướng dẫn đăng ký (Chế độ nhiều ảnh):
-
-📌 Chế độ chụp tay:
-   • Nhấn "Chụp 1 ảnh" để chụp từng ảnh
-   • Xoay đầu các hướng khác nhau (trái, phải, nghiêng)
-   • Chụp tối thiểu {self.MIN_PHOTOS} ảnh, tối đa {self.MAX_PHOTOS} ảnh
-
-🔄 Chế độ chụp tự động:
-   • Nhấn "Chụp tự động" - hệ thống sẽ tự chụp
-   • Di chuyển đầu nhẹ để có nhiều góc
-   • Chờ đến khi đủ {self.MAX_PHOTOS} ảnh
-
-✨ Tip: Chụp nhiều góc khác nhau sẽ tăng độ chính xác!"""
+        guide_text = f"""💡 Hướng dẫn:
+• Chụp hoặc Tải lên tối thiểu {self.MIN_PHOTOS} ảnh các góc độ.
+• Nhấn "Chụp tự động" để chụp nhanh.
+• Tip: Đa dạng góc chụp + Ảnh upload chất lượng cao = Nhận diện chuẩn!"""
         
         guide_label = ctk.CTkLabel(
             guide_frame, text=guide_text,
-            font=ctk.CTkFont(size=11),
-            text_color=COLORS["text_secondary"],
+            font=ctk.CTkFont(size=12),
+            text_color=COLORS["text"],
             justify="left"
         )
-        guide_label.pack(padx=15, pady=15, anchor="w")
+        guide_label.pack(anchor="w")
     
     def toggle_camera(self):
         """Bật/tắt camera"""
@@ -281,15 +281,31 @@ class RegisterFrame(ctk.CTkFrame):
     
     def update_video(self):
         """Cập nhật video frame"""
+        frame_skip = 0
         while self.is_camera_running:
             if self.cap:
                 ret, frame = self.cap.read()
                 if ret:
+                    # Flip TRƯỚC để chữ hiển thị đúng chiều
+                    frame = cv2.flip(frame, 1)
                     self.current_frame = frame.copy()
                     
-                    # Detect faces và vẽ khung
-                    results = self.face_model.recognize_faces(frame)
-                    frame = self.face_model.draw_face_boxes(frame, results)
+                    # Chỉ detect mỗi 3 frame để giảm lag
+                    frame_skip += 1
+                    if frame_skip >= 3:
+                        frame_skip = 0
+                        # Detect faces ONLY (không nhận diện danh tính)
+                        faces = self.face_model.detect_faces(frame)
+                        
+                        # Vẽ khung đơn giản
+                        for (x, y, w, h) in faces:
+                            cv2.rectangle(frame, (x, y), (x+w, y+h), (0, 255, 255), 2)
+                        
+                        self.last_results = faces  # Cache results
+                    elif hasattr(self, 'last_results'):
+                        # Vẽ lại kết quả cũ
+                        for (x, y, w, h) in self.last_results:
+                            cv2.rectangle(frame, (x, y), (x+w, y+h), (0, 255, 255), 2)
                     
                     # Hiển thị số ảnh đã chụp
                     photo_count = len(self.captured_frames)
@@ -302,8 +318,7 @@ class RegisterFrame(ctk.CTkFrame):
                         cv2.putText(frame, "TU DONG CHUP...", (10, 60),
                                    cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
                     
-                    # Flip và resize
-                    frame = cv2.flip(frame, 1)
+                    # Resize
                     frame = cv2.resize(frame, (480, 360))
                     
                     # Convert to PIL
@@ -313,6 +328,9 @@ class RegisterFrame(ctk.CTkFrame):
                     # Update label
                     self.video_label.configure(image=photo, text="")
                     self.video_label.image = photo
+            
+            # Giảm tải CPU
+            time.sleep(0.02)
     
     def capture_single_photo(self):
         """Chụp 1 ảnh"""
@@ -323,8 +341,8 @@ class RegisterFrame(ctk.CTkFrame):
             MessageDialog(self, "Thông báo", f"Đã đạt tối đa {self.MAX_PHOTOS} ảnh!", "info")
             return
         
-        # Flip lại để lưu đúng chiều
-        captured = cv2.flip(self.current_frame.copy(), 1)
+        # current_frame đã được flip sẵn trong update_video
+        captured = self.current_frame.copy()
         
         # Kiểm tra có khuôn mặt không
         faces = self.face_model.detect_faces(captured)
@@ -380,10 +398,11 @@ class RegisterFrame(ctk.CTkFrame):
         threading.Thread(target=self.auto_capture_loop, daemon=True).start()
     
     def auto_capture_loop(self):
-        """Vòng lặp chụp tự động"""
+        """Đã flip sẵn trong update_video"""
         while self.is_auto_capture and len(self.captured_frames) < self.MAX_PHOTOS:
             if self.current_frame is not None:
-                captured = cv2.flip(self.current_frame.copy(), 1)
+                # current_frame đã được flip sẵn
+                captured = self.current_frame.copy()
                 
                 # Kiểm tra khuôn mặt
                 faces = self.face_model.detect_faces(captured)
@@ -413,6 +432,75 @@ class RegisterFrame(ctk.CTkFrame):
         if count >= self.MIN_PHOTOS:
             self.btn_register.configure(state="normal")
     
+    def choose_images(self):
+        """Chọn ảnh từ máy tính"""
+        if len(self.captured_frames) >= self.MAX_PHOTOS:
+            MessageDialog(self, "Thông báo", f"Đã đạt tối đa {self.MAX_PHOTOS} ảnh!", "info")
+            return
+
+        file_paths = filedialog.askopenfilenames(
+            title="Chọn ảnh khuôn mặt",
+            filetypes=[("Image Files", "*.jpg *.jpeg *.png *.bmp")]
+        )
+        
+        if not file_paths:
+            return
+            
+        success_count = 0
+        
+        for file_path in file_paths:
+            if len(self.captured_frames) >= self.MAX_PHOTOS:
+                break
+                
+            try:
+                # Read image supporting unicode paths
+                stream = open(file_path, "rb")
+                bytes = bytearray(stream.read())
+                numpyarray = np.asarray(bytes, dtype=np.uint8)
+                img = cv2.imdecode(numpyarray, cv2.IMREAD_COLOR)
+                stream.close()
+                
+                if img is None:
+                    continue
+                    
+                # Resize if too big (maintain aspect ratio)
+                h, w = img.shape[:2]
+                if w > 800:
+                    scale = 800 / w
+                    img = cv2.resize(img, (0,0), fx=scale, fy=scale)
+                
+                # Detect face
+                faces = self.face_model.detect_faces(img)
+                
+                if len(faces) == 1: # Only accept single face images
+                    self.captured_frames.append(img)
+                    success_count += 1
+            except Exception as e:
+                print(f"Error loading image {file_path}: {e}")
+                
+        self.update_preview_grid()
+        
+        # Update progress
+        count = len(self.captured_frames)
+        self.progress_label.configure(text=f"Số ảnh: {count}/{self.MAX_PHOTOS}")
+        self.progress_bar.set(count / self.MAX_PHOTOS)
+        
+        # Enable buttons
+        self.btn_clear_last.configure(state="normal")
+        self.btn_clear_all.configure(state="normal")
+        
+        if count >= self.MIN_PHOTOS:
+            self.btn_register.configure(state="normal")
+            self.status_label.configure(
+                text=f"✅ Đã thêm {success_count} ảnh hợp lệ.",
+                text_color=COLORS["success"]
+            )
+        else:
+             self.status_label.configure(
+                text=f"📂 Đã thêm {success_count} ảnh. Cần đủ {self.MIN_PHOTOS} ảnh.",
+                text_color=COLORS["warning"]
+            )
+
     def finish_auto_capture(self):
         """Kết thúc chế độ chụp tự động"""
         self.is_auto_capture = False
@@ -496,6 +584,11 @@ class RegisterFrame(ctk.CTkFrame):
         
         if not validate_user_id(user_id):
             return False, "Mã người dùng chỉ được chứa chữ, số và dấu gạch dưới"
+        
+        # Kiểm tra trùng mã số trong database
+        existing_user = self.face_model.db.get_user(user_id)
+        if existing_user:
+            return False, f"⚠️ Mã '{user_id}' đã tồn tại! Vui lòng dùng mã khác."
         
         if not name:
             return False, "Vui lòng nhập họ tên"

@@ -3,13 +3,16 @@ Frame quản lý người dùng
 """
 import customtkinter as ctk
 import os
+import cv2
+import threading
+import time
 from PIL import Image
-from config import COLORS, FACES_DIR
+from config import COLORS, FACES_DIR, CAMERA_INDEX, CAMERA_WIDTH, CAMERA_HEIGHT
 from .components import (
     ModernButton, ModernEntry, ModernLabel, CardFrame, 
     MessageDialog, ConfirmDialog, DataTable
 )
-from utils.helpers import format_datetime
+from utils.helpers import format_datetime, cv2_to_pil
 
 
 class ManageFrame(ctk.CTkFrame):
@@ -47,7 +50,7 @@ class ManageFrame(ctk.CTkFrame):
         btn_refresh = ModernButton(
             search_frame, text="🔄",
             command=self.load_users,
-            style="secondary", width=50
+            style="info", width=50
         )
         btn_refresh.pack(side="right")
         
@@ -348,11 +351,8 @@ class ManageFrame(ctk.CTkFrame):
         if not self.selected_user:
             return
         
-        MessageDialog(
-            self, "Thông báo",
-            "Vui lòng vào tab 'Đăng ký' để thêm ảnh khuôn mặt cho người dùng này.",
-            "info"
-        )
+        # Mở dialog chụp ảnh
+        AddFaceDialog(self, self.selected_user, self.face_model, self.on_user_updated)
     
     def delete_user(self):
         """Xóa người dùng"""
@@ -487,3 +487,337 @@ class EditUserDialog(ctk.CTkToplevel):
             self.destroy()
         else:
             MessageDialog(self, "Lỗi", "Không thể cập nhật!", "error")
+
+
+class AddFaceDialog(ctk.CTkToplevel):
+    """Dialog thêm ảnh khuôn mặt cho user đã có"""
+    
+    MIN_PHOTOS = 1
+    MAX_PHOTOS = 5
+    
+    def __init__(self, parent, user, face_model, on_complete=None):
+        super().__init__(parent)
+        
+        self.user = user
+        self.face_model = face_model
+        self.on_complete = on_complete
+        
+        self.title(f"Thêm ảnh - {user['name']}")
+        self.geometry("800x600")
+        self.resizable(False, False)
+        
+        self.transient(parent)
+        self.grab_set()
+        
+        self.configure(fg_color=COLORS["background"])
+        
+        # Camera state
+        self.cap = None
+        self.is_camera_running = False
+        self.current_frame = None
+        self.captured_frames = []
+        self.is_auto_capture = False
+        
+        self.setup_ui()
+        
+        # Tự động bật camera
+        self.after(300, self.start_camera)
+    
+    def setup_ui(self):
+        """Thiết lập giao diện"""
+        # Title
+        title = ModernLabel(self, text=f"📸 Thêm ảnh cho {self.user['name']}", style="subtitle")
+        title.pack(pady=15)
+        
+        # Main container
+        main_frame = ctk.CTkFrame(self, fg_color="transparent")
+        main_frame.pack(fill="both", expand=True, padx=20, pady=(0, 20))
+        main_frame.grid_columnconfigure(0, weight=1)
+        main_frame.grid_columnconfigure(1, weight=0)
+        
+        # LEFT: Video
+        video_card = CardFrame(main_frame, title="📹 Camera")
+        video_card.grid(row=0, column=0, padx=(0, 10), sticky="nsew")
+        
+        self.video_label = ctk.CTkLabel(
+            video_card, text="Đang khởi động camera...",
+            fg_color=COLORS["dark"],
+            width=480, height=360
+        )
+        self.video_label.pack(padx=15, pady=15)
+        
+        # Camera controls
+        cam_controls = ctk.CTkFrame(video_card, fg_color="transparent")
+        cam_controls.pack(pady=(0, 15))
+        
+        self.btn_capture = ModernButton(
+            cam_controls, text="📸 Chụp",
+            command=self.capture_photo,
+            style="success", width=120
+        )
+        self.btn_capture.pack(side="left", padx=5)
+        self.btn_capture.configure(state="disabled")
+        
+        self.btn_auto = ModernButton(
+            cam_controls, text="🔄 Tự động",
+            command=self.toggle_auto_capture,
+            style="info", width=120
+        )
+        self.btn_auto.pack(side="left", padx=5)
+        self.btn_auto.configure(state="disabled")
+        
+        # RIGHT: Preview và controls
+        right_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
+        right_frame.grid(row=0, column=1, sticky="nsew")
+        
+        preview_card = CardFrame(right_frame, title="✅ Đã chụp")
+        preview_card.pack(fill="both", expand=True)
+        
+        self.preview_frame = ctk.CTkScrollableFrame(
+            preview_card, fg_color="transparent",
+            width=200, height=300
+        )
+        self.preview_frame.pack(fill="both", expand=True, padx=10, pady=10)
+        
+        # Count label
+        self.count_label = ModernLabel(
+            preview_card, text=f"0/{self.MAX_PHOTOS} ảnh",
+            style="small"
+        )
+        self.count_label.pack(pady=5)
+        
+        # Action buttons
+        btn_frame = ctk.CTkFrame(right_frame, fg_color="transparent")
+        btn_frame.pack(pady=15)
+        
+        self.btn_save = ModernButton(
+            btn_frame, text="💾 Lưu",
+            command=self.save_photos,
+            style="success", width=180
+        )
+        self.btn_save.pack(pady=5)
+        self.btn_save.configure(state="disabled")
+        
+        btn_cancel = ModernButton(
+            btn_frame, text="❌ Hủy",
+            command=self.close_dialog,
+            style="danger", width=180
+        )
+        btn_cancel.pack(pady=5)
+        
+        # Guide
+        guide = ctk.CTkLabel(
+            right_frame,
+            text=f"💡 Chụp {self.MIN_PHOTOS}-{self.MAX_PHOTOS} ảnh\nvới góc độ khác nhau",
+            font=ctk.CTkFont(size=11),
+            text_color=COLORS["text_secondary"],
+            justify="center"
+        )
+        guide.pack(pady=10)
+        
+        # Bind close
+        self.protocol("WM_DELETE_WINDOW", self.close_dialog)
+    
+    def start_camera(self):
+        """Bật camera"""
+        self.cap = cv2.VideoCapture(CAMERA_INDEX, cv2.CAP_DSHOW)
+        
+        if self.cap.isOpened():
+            self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, CAMERA_WIDTH)
+            self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, CAMERA_HEIGHT)
+            self.cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+        
+        if not self.cap.isOpened():
+            MessageDialog(self, "Lỗi", "Không thể mở camera!", "error")
+            self.destroy()
+            return
+        
+        self.is_camera_running = True
+        self.btn_capture.configure(state="normal")
+        self.btn_auto.configure(state="normal")
+        
+        # Start video thread
+        threading.Thread(target=self.update_video, daemon=True).start()
+    
+    def update_video(self):
+        """Cập nhật video"""
+        frame_skip = 0
+        auto_capture_counter = 0
+        
+        while self.is_camera_running:
+            if self.cap:
+                ret, frame = self.cap.read()
+                if ret:
+                    frame = cv2.flip(frame, 1)
+                    self.current_frame = frame.copy()
+                    
+                    # Face detection (mỗi 3 frame)
+                    frame_skip += 1
+                    if frame_skip >= 3:
+                        frame_skip = 0
+                        faces = self.face_model.detect_faces(frame)
+                        
+                        for (x, y, w, h) in faces:
+                            cv2.rectangle(frame, (x, y), (x+w, y+h), (0, 255, 255), 2)
+                        
+                        # Auto capture logic
+                        if self.is_auto_capture and len(faces) > 0:
+                            auto_capture_counter += 1
+                            if auto_capture_counter >= 15:  # Mỗi ~0.5s (15 frames)
+                                auto_capture_counter = 0
+                                self.capture_photo()
+                    
+                    # Display info
+                    count = len(self.captured_frames)
+                    cv2.putText(frame, f"Da chup: {count}/{self.MAX_PHOTOS}", (10, 30),
+                               cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2)
+                    
+                    if self.is_auto_capture:
+                        cv2.putText(frame, "TU DONG CHUP...", (10, 60),
+                                   cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
+                    
+                    # Resize và hiển thị
+                    frame = cv2.resize(frame, (480, 360))
+                    pil_image = cv2_to_pil(frame)
+                    photo = ctk.CTkImage(pil_image, size=(480, 360))
+                    
+                    # Chỉ update nếu widget vẫn còn tồn tại
+                    try:
+                        if self.video_label.winfo_exists():
+                            self.video_label.configure(image=photo, text="")
+                            self.video_label.image = photo
+                    except:
+                        # Widget đã bị destroy, dừng loop
+                        break
+            
+            time.sleep(0.02)
+    
+    def capture_photo(self):
+        """Chụp ảnh"""
+        if self.current_frame is None:
+            return
+        
+        if len(self.captured_frames) >= self.MAX_PHOTOS:
+            self.is_auto_capture = False
+            self.btn_auto.configure(text="🔄 Tự động", fg_color=COLORS["info"])
+            return
+        
+        # Kiểm tra có khuôn mặt
+        faces = self.face_model.detect_faces(self.current_frame)
+        if len(faces) == 0:
+            return
+        
+        # Thêm vào danh sách
+        self.captured_frames.append(self.current_frame.copy())
+        self.update_preview()
+        
+        # Enable save button
+        if len(self.captured_frames) >= self.MIN_PHOTOS:
+            self.btn_save.configure(state="normal")
+        
+        # Stop auto nếu đủ
+        if len(self.captured_frames) >= self.MAX_PHOTOS:
+            self.is_auto_capture = False
+            self.btn_auto.configure(text="🔄 Tự động", fg_color=COLORS["info"])
+    
+    def toggle_auto_capture(self):
+        """Bật/tắt chụp tự động"""
+        self.is_auto_capture = not self.is_auto_capture
+        
+        if self.is_auto_capture:
+            self.btn_auto.configure(text="⏹️ Dừng", fg_color=COLORS["danger"])
+        else:
+            self.btn_auto.configure(text="🔄 Tự động", fg_color=COLORS["info"])
+    
+    def update_preview(self):
+        """Cập nhật preview"""
+        # Clear
+        for widget in self.preview_frame.winfo_children():
+            widget.destroy()
+        
+        # Update count
+        self.count_label.configure(text=f"{len(self.captured_frames)}/{self.MAX_PHOTOS} ảnh")
+        
+        # Show thumbnails
+        for i, frame in enumerate(self.captured_frames):
+            img = cv2_to_pil(cv2.resize(frame, (80, 80)))
+            photo = ctk.CTkImage(img, size=(80, 80))
+            
+            lbl = ctk.CTkLabel(
+                self.preview_frame, image=photo, text="",
+                fg_color=COLORS["card"], corner_radius=8
+            )
+            lbl.pack(pady=5)
+            lbl.image = photo
+    
+    def save_photos(self):
+        """Lưu ảnh và train lại model"""
+        if len(self.captured_frames) < self.MIN_PHOTOS:
+            MessageDialog(self, "Lỗi", f"Cần ít nhất {self.MIN_PHOTOS} ảnh!", "error")
+            return
+        
+        # Stop camera
+        self.is_camera_running = False
+        if self.cap:
+            self.cap.release()
+        
+        # Đợi thread dừng hoàn toàn (tăng delay lên)
+        time.sleep(0.3)
+        
+        # Disable buttons
+        self.btn_save.configure(state="disabled", text="Đang xử lý...")
+        
+        try:
+            # Save frames
+            user_id = self.user['user_id']
+            print(f"[AddFace] Saving {len(self.captured_frames)} frames for user {user_id}")
+            success = self.face_model.add_user_faces(user_id, self.captured_frames)
+            
+            if success:
+                print("[AddFace] Save successful, showing success dialog")
+                
+                # Call callback trong try-except riêng
+                try:
+                    if self.on_complete:
+                        print("[AddFace] Calling on_complete callback")
+                        self.on_complete()
+                        print("[AddFace] Callback completed")
+                except Exception as callback_error:
+                    print(f"[AddFace] Error in on_complete callback: {callback_error}")
+                    import traceback
+                    traceback.print_exc()
+                
+                # Hiển thị thông báo
+                MessageDialog(self, "Thành công", 
+                            f"Đã thêm {len(self.captured_frames)} ảnh và train lại model!",
+                            "success")
+                
+                # Schedule destroy SAU KHI MessageDialog đóng (dùng after)
+                print("[AddFace] Scheduling dialog destruction...")
+                self.after(500, self._safe_destroy)
+            else:
+                print("[AddFace] Save failed")
+                MessageDialog(self, "Lỗi", "Không thể lưu ảnh!", "error")
+                self.btn_save.configure(state="normal", text="💾 Lưu")
+                
+        except Exception as e:
+            print(f"[AddFace] Error saving photos: {e}")
+            import traceback
+            traceback.print_exc()
+            MessageDialog(self, "Lỗi", f"Lỗi: {str(e)}", "error")
+            self.btn_save.configure(state="normal", text="💾 Lưu")
+    
+    def _safe_destroy(self):
+        """Destroy dialog một cách an toàn"""
+        print("[AddFace] _safe_destroy called")
+        try:
+            self.close_dialog()
+        except Exception as e:
+            print(f"[AddFace] Error in _safe_destroy: {e}")
+    
+    def close_dialog(self):
+        """Đóng dialog"""
+        self.is_camera_running = False
+        if self.cap:
+            self.cap.release()
+        self.destroy()

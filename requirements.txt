@@ -11,5 +11,10 @@ numpy>=1.24.0
 openpyxl>=3.1.0
 matplotlib>=3.7.0
 
+# Thư viện Text-to-Speech
+pyttsx3>=2.90     # Offline TTS (fallback)
+gTTS>=2.3.0       # Google TTS (giọng Việt tự nhiên)
+pygame>=2.5.0     # Audio playback cho gTTS
+
 # Lưu ý: sqlite3 đã có sẵn trong Python, không cần cài thêm
 # Lưu ý: winsound đã có sẵn trên Windows, không cần cài thêm

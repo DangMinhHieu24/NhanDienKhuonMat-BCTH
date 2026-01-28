@@ -34,6 +34,47 @@ class SoundManager:
                 print("⚠ Không thể khởi tạo pygame. Âm thanh sẽ bị tắt.")
                 self.enabled = False
         
+        # Khởi tạo gTTS (Google TTS - Giọng Việt tự nhiên)
+        self.gtts_enabled = False
+        try:
+            import gtts
+            # Test pygame mixer (dùng để phát audio từ gTTS)
+            if not self.use_winsound and hasattr(self, 'pygame'):
+                self.gtts_enabled = True
+                print("✓ Đã khởi tạo Google TTS (gTTS) - Giọng Việt tự nhiên")
+            elif self.use_winsound:
+                # Trên Windows, sử dụng pygame riêng cho gTTS
+                try:
+                    import pygame
+                    # Init mixer nếu chưa có
+                    if not pygame.mixer.get_init():
+                        pygame.mixer.init()
+                    self.pygame_tts = pygame
+                    self.gtts_enabled = True
+                    print("✓ Đã khởi tạo Google TTS (gTTS) - Giọng Việt tự nhiên")
+                except Exception as e:
+                    print(f"⚠ Không thể init pygame cho gTTS: {e}")
+        except Exception as e:
+            print(f"⚠ Không thể khởi tạo gTTS: {e}")
+        
+        # Khởi tạo pyttsx3 (Offline TTS - fallback)
+        self.tts_engine = None
+        self.tts_enabled = False
+        try:
+            import pyttsx3
+            self.tts_engine = pyttsx3.init()
+            self.tts_engine.setProperty('rate', 150)
+            self.tts_engine.setProperty('volume', 0.9)
+            self.tts_enabled = True
+            if not self.gtts_enabled:
+                print("✓ Đã khởi tạo pyttsx3 TTS (Offline)")
+            else:
+                print("  → pyttsx3 sẵn sàng làm fallback (offline)")
+        except Exception as e:
+            if not self.gtts_enabled:
+                print(f"⚠ Không thể khởi tạo TTS: {e}")
+                print("   → Cài đặt: pip install pyttsx3 hoặc pip install gTTS pygame")
+        
         # Định nghĩa các âm thanh
         self.sounds = {
             'success': self._get_sound_file('success'),
@@ -130,14 +171,92 @@ class SoundManager:
         """Phát âm thanh cảnh báo"""
         self.play('warning')
     
+    def speak(self, text: str, block: bool = False):
+        """
+        Đọc văn bản bằng TTS (ưu tiên gTTS cho giọng Việt tự nhiên)
+        
+        Args:
+            text: Văn bản cần đọc
+            block: Chờ đọc xong hay không
+        """
+        def _speak():
+            # Ưu tiên gTTS (giọng Việt tự nhiên) nếu có
+            if self.gtts_enabled:
+                try:
+                    from gtts import gTTS
+                    import tempfile
+                    import os
+                    import time
+                    
+                    # Tạo file âm thanh tạm
+                    with tempfile.NamedTemporaryFile(delete=False, suffix='.mp3') as fp:
+                        temp_file = fp.name
+                    
+                    # Sinh giọng nói (tiếng Việt)
+                    tts = gTTS(text=text, lang='vi', slow=False)
+                    tts.save(temp_file)
+                    
+                    # Phát âm thanh
+                    if hasattr(self, 'pygame_tts'):
+                        # Windows: dùng pygame riêng
+                        self.pygame_tts.mixer.music.load(temp_file)
+                        self.pygame_tts.mixer.music.play()
+                        while self.pygame_tts.mixer.music.get_busy():
+                            time.sleep(0.1)
+                    elif hasattr(self, 'pygame'):
+                        # Linux/Mac: dùng pygame chung
+                        self.pygame.mixer.music.load(temp_file)
+                        self.pygame.mixer.music.play()
+                        while self.pygame.mixer.music.get_busy():
+                            time.sleep(0.1)
+                    
+                    # Cleanup
+                    try:
+                        os.remove(temp_file)
+                    except:
+                        pass
+                    
+                    return  # Thành công, không cần fallback
+                    
+                except Exception as e:
+                    print(f"⚠ gTTS failed: {e}, fallback to pyttsx3...")
+            
+            # Fallback: pyttsx3 (offline)
+            if self.tts_enabled:
+                try:
+                    import pyttsx3
+                    engine = pyttsx3.init()
+                    engine.setProperty('rate', 150)
+                    engine.setProperty('volume', 0.9)
+                    engine.say(text)
+                    engine.runAndWait()
+                    engine.stop()
+                    del engine
+                except Exception as e:
+                    print(f"⚠ Lỗi TTS: {e}")
+        
+        if block:
+            _speak()
+        else:
+            # Chạy trong thread riêng để không block UI
+            thread = threading.Thread(target=_speak, daemon=True)
+            thread.start()
+    
     def play_recognized(self, name: str = None):
         """
         Phát âm thanh khi nhận diện thành công
         
         Args:
-            name: Tên người được nhận diện (cho TTS trong tương lai)
+            name: Tên người được nhận diện (sẽ đọc lên bằng TTS)
         """
+        # Phát âm thanh beep
         self.play('recognized')
+        
+        # Đọc tên nếu có
+        if name:
+            # Tạo câu thông báo
+            message = f"Xin chào {name}"
+            self.speak(message)
     
     def play_unknown(self):
         """Phát âm thanh khi không nhận diện được"""

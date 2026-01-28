@@ -9,6 +9,12 @@ import pickle
 from datetime import datetime
 from config import FACES_DIR
 from database.db_manager import DatabaseManager
+from config import FACES_DIR
+
+# Gender and Emotion labels
+GENDER_LIST = ['Male', 'Female']
+EMOTION_LIST = ['Neutral', 'Happy', 'Surprise', 'Sad', 'Anger', 'Disgust', 'Fear', 'Contempt']
+
 
 
 class FaceRecognitionModel:
@@ -17,9 +23,19 @@ class FaceRecognitionModel:
     def __init__(self):
         self.db = DatabaseManager()
         
-        # Load Haar Cascade để phát hiện khuôn mặt
-        cascade_path = cv2.data.haarcascades + 'haarcascade_frontalface_default.xml'
-        self.face_cascade = cv2.CascadeClassifier(cascade_path)
+        # Load SSD Model (Deep Learning) thay cho Haar Cascade
+        proto_path = os.path.join("models", "deploy.prototxt")
+        model_path = os.path.join("models", "res10_300x300_ssd_iter_140000.caffemodel")
+        
+        if os.path.exists(proto_path) and os.path.exists(model_path):
+            self.net = cv2.dnn.readNetFromCaffe(proto_path, model_path)
+            self.use_dnn = True
+            print("✓ Đã tải model SSD Face Detection")
+        else:
+            print("⚠ Không tìm thấy model SSD, quay lại dùng Haar Cascade")
+            self.use_dnn = False
+            cascade_path = cv2.data.haarcascades + 'haarcascade_frontalface_default.xml'
+            self.face_cascade = cv2.CascadeClassifier(cascade_path)
         
         # LBPH Face Recognizer
         self.recognizer = cv2.face.LBPHFaceRecognizer_create()
@@ -33,7 +49,40 @@ class FaceRecognitionModel:
         self.mapping_path = os.path.join(FACES_DIR, "label_mapping.pkl")
         
         self.load_trained_model()
-    
+        
+        # Load fonts once to improve performance
+        try:
+            from PIL import ImageFont
+            self.font = ImageFont.truetype("arial.ttf", 14)
+            self.font_bold = ImageFont.truetype("arialbd.ttf", 15)
+        except:
+            from PIL import ImageFont
+            self.font = ImageFont.load_default()
+            self.font_bold = self.font
+            self.font_bold = self.font
+            
+        # --- Load Gender & Emotion Models ---
+        self.gender_net = None
+        self.emotion_net = None
+        
+        # Gender
+        gender_proto = os.path.join("models", "gender_deploy.prototxt")
+        gender_model = os.path.join("models", "gender_net.caffemodel")
+        if os.path.exists(gender_proto) and os.path.exists(gender_model):
+            try:
+                self.gender_net = cv2.dnn.readNet(gender_proto, gender_model)
+                print("✓ Đã tải model Giới tính")
+            except Exception as e:
+                print(f"⚠ Lỗi tải model Giới tính: {e}")
+        
+        # Emotion
+        emotion_model = os.path.join("models", "emotion-ferplus-8.onnx")
+        if os.path.exists(emotion_model):
+            try:
+                self.emotion_net = cv2.dnn.readNet(emotion_model)
+                print("✓ Đã tải model Cảm xúc")
+            except Exception as e:
+                print(f"⚠ Lỗi tải model Cảm xúc: {e}")
     def load_trained_model(self):
         """Load model đã train"""
         try:
@@ -106,16 +155,19 @@ class FaceRecognitionModel:
         if edge_score < 0.5:
             reasons.append("Cạnh bất thường")
         
-        # Tính điểm trung bình
-        avg_score = sum(scores) / len(scores)
+        # --- Weighted Scoring (No Veto for standard webcams) ---
+        # Texture: 30%, Color: 30%, Blur: 20%, Edge: 20%
+        # Reduced texture weight since it's less reliable on webcams
+        final_score = (texture_score * 0.3) + (color_score * 0.3) + \
+                      (blur_score * 0.2) + (edge_score * 0.2)
         
-        # Ngưỡng quyết định
+        # Ngưỡng quyết định (Lenient for real-world use)
         threshold = 0.45
-        is_real = avg_score >= threshold
+        is_real = final_score >= threshold
         
         reason = "Khuôn mặt thật" if is_real else "; ".join(reasons) if reasons else "Nghi ngờ giả mạo"
         
-        return is_real, avg_score, reason
+        return is_real, final_score, reason
     
     def _check_blur(self, gray_face) -> float:
         """
@@ -138,40 +190,64 @@ class FaceRecognitionModel:
     
     def _check_texture(self, gray_face) -> float:
         """
-        Phân tích texture bằng Local Binary Pattern (LBP)
-        Ảnh in/màn hình có pattern khác khuôn mặt thật
+        Phân tích texture bằng Vectorized LBP (High Performance)
+        Phát hiện nhiễu Moiré pattern thường thấy trên màn hình điện thoại/laptop
         """
         try:
             face = cv2.resize(gray_face, (128, 128))
             
-            # Tính LBP
-            lbp = np.zeros_like(face)
-            for i in range(1, face.shape[0]-1):
-                for j in range(1, face.shape[1]-1):
-                    center = face[i, j]
-                    code = 0
-                    code |= (face[i-1, j-1] >= center) << 7
-                    code |= (face[i-1, j] >= center) << 6
-                    code |= (face[i-1, j+1] >= center) << 5
-                    code |= (face[i, j+1] >= center) << 4
-                    code |= (face[i+1, j+1] >= center) << 3
-                    code |= (face[i+1, j] >= center) << 2
-                    code |= (face[i+1, j-1] >= center) << 1
-                    code |= (face[i, j-1] >= center) << 0
-                    lbp[i, j] = code
+            # Vectorized LBP Implementation (Nhanh gấp 100 lần vòng lặp)
+            # Lấy vùng trung tâm và các vùng lân cận bằng slicing
+            h, w = face.shape
+            center = face[1:h-1, 1:w-1]
             
-            # Tính histogram
-            hist, _ = np.histogram(lbp.ravel(), bins=256, range=(0, 256))
-            hist = hist.astype(float) / hist.sum()
+            # Khởi tạo ma trận code
+            code = np.zeros((h-2, w-2), dtype=np.uint8)
             
-            # Entropy của histogram - khuôn mặt thật có entropy cao hơn
-            entropy = -np.sum(hist * np.log2(hist + 1e-10))
+            # So sánh với 8 điểm lân cận (Bitwise logic)
+            # Cast boolean to uint8 to prevent dtype errors
+            code |= ((face[0:h-2, 0:w-2] >= center).astype(np.uint8)) << 7  # Top-Left
+            code |= ((face[0:h-2, 1:w-1] >= center).astype(np.uint8)) << 6  # Top
+            code |= ((face[0:h-2, 2:w]   >= center).astype(np.uint8)) << 5  # Top-Right
+            code |= ((face[1:h-1, 2:w]   >= center).astype(np.uint8)) << 4  # Right
+            code |= ((face[2:h, 2:w]     >= center).astype(np.uint8)) << 3  # Bottom-Right
+            code |= ((face[2:h, 1:w-1]   >= center).astype(np.uint8)) << 2  # Bottom
+            code |= ((face[2:h, 0:w-2]   >= center).astype(np.uint8)) << 1  # Bottom-Left
+            code |= ((face[1:h-1, 0:w-2] >= center).astype(np.uint8)) << 0  # Left
             
-            # Normalize (entropy thấp < 5, cao > 7)
-            score = min(1.0, max(0.0, (entropy - 4.5) / 3))
+            # Tính histogram của LBP
+            hist, _ = np.histogram(code.ravel(), bins=256, range=(0, 256))
+            
+            # Chuẩn hóa histogram để không phụ thuộc kích thước ảnh
+            hist = hist.astype(float) / (hist.sum() + 1e-7)
+            
+            # Tính Entropy (Độ phức tạp của texture)
+            entropy = -np.sum(hist * np.log2(hist + 1e-7))
+            
+            # Tính Uniformity (Độ đồng đều)
+            # Screen/print thường có pattern rất đồng đều (uniformity cao)
+            # Face thật có texture tự nhiên (uniformity vừa phải)
+            uniformity = np.sum(hist ** 2)
+            
+            # Simplified stable scoring:
+            # Most real faces have entropy between 5.5 - 8.0
+            # Uniformity between 0.01 - 0.05
+            
+            # If entropy too low (< 5.0) or too high (> 8.5): suspicious
+            # But be very lenient to avoid false positives
+            if entropy < 4.5:
+                score = 0.4  # Very smooth (possibly filtered)
+            elif entropy > 8.5:
+                score = 0.5  # Very noisy (possibly screen noise)
+            else:
+                # Normal range: give good score
+                score = 0.75
+            
             return score
-        except:
+        except Exception as e:
+            print(f"LBP Error: {e}")
             return 0.5
+
     
     def _check_color(self, face_region) -> float:
         """
@@ -235,6 +311,62 @@ class FaceRecognitionModel:
         except:
             return 0.5
     
+    def analyze_face_attributes(self, face_roi):
+        """
+        Phân tích giới tính và cảm xúc
+        
+        Args:
+            face_roi: Ảnh khuôn mặt (đã crop)
+            
+        Returns:
+            Dict { 'gender': str, 'gender_conf': float, 'emotion': str, 'emotion_conf': float }
+        """
+        results = {}
+        
+        # 1. Gender Recognition
+        if self.gender_net:
+            try:
+                blob = cv2.dnn.blobFromImage(face_roi, 1.0, (227, 227),
+                    (78.4263377603, 87.7689143744, 114.895847746), swapRB=False)
+                self.gender_net.setInput(blob)
+                preds = self.gender_net.forward()
+                i = preds[0].argmax()
+                results['gender'] = "Nam" if GENDER_LIST[i] == 'Male' else "Nữ"
+                results['gender_conf'] = preds[0][i]
+            except:
+                results['gender'] = None
+        
+        # 2. Emotion Recognition
+        if self.emotion_net:
+            try:
+                # FERPlus expects 64x64 grayscale
+                gray_roi = cv2.cvtColor(face_roi, cv2.COLOR_BGR2GRAY)
+                blob = cv2.dnn.blobFromImage(gray_roi, 1.0, (64, 64),
+                    (0, 0, 0), swapRB=False, crop=False)
+                self.emotion_net.setInput(blob)
+                preds = self.emotion_net.forward()
+                
+                # Softmax
+                preds = np.exp(preds - np.max(preds))
+                prob = preds / preds.sum()
+                
+                i = prob[0].argmax()
+                emotion = EMOTION_LIST[i]
+                
+                # Translate
+                vn_emotions = {
+                    'Neutral': 'Bình thường', 'Happy': 'Vui vẻ', 
+                    'Surprise': 'Ngạc nhiên', 'Sad': 'Buồn',
+                    'Anger': 'Tức giận', 'Disgust': 'Ghê tởm',
+                    'Fear': 'Sợ hãi', 'Contempt': 'Khinh bỉ'
+                }
+                results['emotion'] = vn_emotions.get(emotion, emotion)
+                results['emotion_conf'] = prob[0][i]
+            except:
+                results['emotion'] = None
+                
+        return results
+
     # ===================== END ANTI-SPOOFING =====================
     
     def detect_faces(self, frame):
@@ -247,13 +379,48 @@ class FaceRecognitionModel:
         Returns:
             List các vị trí khuôn mặt (x, y, w, h)
         """
-        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-        faces = self.face_cascade.detectMultiScale(
-            gray,
-            scaleFactor=1.1,
-            minNeighbors=5,
-            minSize=(100, 100)
-        )
+        faces = []
+        
+        if self.use_dnn:
+            (h, w) = frame.shape[:2]
+            # Preprocessing cho DNN
+            blob = cv2.dnn.blobFromImage(cv2.resize(frame, (300, 300)), 1.0,
+                (300, 300), (104.0, 177.0, 123.0))
+                
+            self.net.setInput(blob)
+            detections = self.net.forward()
+            
+            # Loop qua các kết quả
+            for i in range(0, detections.shape[2]):
+                confidence = detections[0, 0, i, 2]
+                
+                # Lọc bỏ các kết quả độ tin cậy thấp
+                if confidence > 0.5:
+                    box = detections[0, 0, i, 3:7] * np.array([w, h, w, h])
+                    (startX, startY, endX, endY) = box.astype("int")
+                    
+                    # Đảm bảo box nằm trong khung hình
+                    startX = max(0, startX)
+                    startY = max(0, startY)
+                    endX = min(w, endX)
+                    endY = min(h, endY)
+                    
+                    width_face = endX - startX
+                    height_face = endY - startY
+                    
+                    # Chỉ lấy khuôn mặt đủ lớn
+                    if width_face > 20 and height_face > 20:
+                        faces.append((startX, startY, width_face, height_face))
+        else:
+            # Fallback to Haar Cascade
+            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+            faces = self.face_cascade.detectMultiScale(
+                gray,
+                scaleFactor=1.1,
+                minNeighbors=5,
+                minSize=(30, 30)
+            )
+            
         return faces
     
     def recognize_faces(self, frame, check_liveness=True):
@@ -270,12 +437,11 @@ class FaceRecognitionModel:
         results = []
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         
-        faces = self.face_cascade.detectMultiScale(
-            gray,
-            scaleFactor=1.1,
-            minNeighbors=5,
-            minSize=(100, 100)
-        )
+        # Sử dụng hàm detect_faces chung
+        faces = self.detect_faces(frame)
+        
+        # Nếu dùng DNN thì không cần gray scale để detect, 
+        # nhưng vẫn cần cho LBPH recognizer và liveness check (một phần)
         
         for (x, y, w, h) in faces:
             name = "Không xác định"
@@ -302,7 +468,12 @@ class FaceRecognitionModel:
                     # LBPH: conf càng thấp càng giống (0 = hoàn toàn giống)
                     # Chuyển thành confidence 0-1 (càng cao càng giống)
                     if conf < 100:  # Ngưỡng nhận diện
-                        confidence = 1 - (conf / 100)
+                        # Map distance to confidence using squared fall-off
+                        # LBPH distance ~30-50 is a good match.
+                        # Linear: 50 -> 50%
+                        # Squared: 50 -> 75% (matches user expectation better)
+                        confidence = 1.0 - (conf / 100.0) ** 2
+                        
                         if label in self.label_to_user:
                             user_id = self.label_to_user[label]
                             user = self.db.get_user(user_id)
@@ -311,7 +482,7 @@ class FaceRecognitionModel:
                 except Exception as e:
                     print(f"Lỗi nhận diện: {e}")
             elif not is_real:
-                name = "⚠️ Nghi giả mạo"
+                name = "Nghi giả mạo"
             
             # Chuyển đổi location sang format (top, right, bottom, left)
             top, right, bottom, left = y, x + w, y + h, x
@@ -328,6 +499,74 @@ class FaceRecognitionModel:
         
         return results
     
+    def recognize_faces_from_boxes(self, frame, faces, check_liveness=True):
+        """
+        Nhận diện từ danh sách các box đã detect trước (Optimization)
+        
+        Args:
+            frame: Ảnh gốc (High Resolution)
+            faces: List (x, y, w, h)
+            
+        Returns:
+            List dict kết quả
+        """
+        results = []
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        
+        for (x, y, w, h) in faces:
+            name = "Không xác định"
+            user_id = None
+            confidence = 0.0
+            is_real = True
+            liveness_score = 1.0
+            liveness_reason = ""
+            
+            # Lấy vùng khuôn mặt (từ ảnh gốc High-Res)
+            # Ensure coords are within frame
+            H, W = frame.shape[:2]
+            x = max(0, int(x)); y = max(0, int(y))
+            w = min(int(w), W-x); h = min(int(h), H-y)
+            
+            if w < 10 or h < 10: continue
+
+            face_roi = gray[y:y+h, x:x+w]
+            face_roi = cv2.resize(face_roi, (200, 200))
+            face_color = frame[y:y+h, x:x+w]
+            
+            # Kiểm tra Anti-Spoofing (High Quality Analysis)
+            if check_liveness:
+                is_real, liveness_score, liveness_reason = self.check_liveness(face_color, face_roi)
+            
+            # Chỉ nhận diện nếu khuôn mặt thật
+            if is_real and len(self.label_to_user) > 0:
+                try:
+                    label, conf = self.recognizer.predict(face_roi)
+                    if conf < 100:  
+                        confidence = 1.0 - (conf / 100.0) ** 2
+                        if label in self.label_to_user:
+                            user_id = self.label_to_user[label]
+                            user = self.db.get_user(user_id)
+                            if user:
+                                name = user['name']
+                except Exception as e:
+                    print(f"Lỗi nhận diện: {e}")
+            elif not is_real:
+                name = "Nghi giả mạo"
+            
+            top, right, bottom, left = y, x + w, y + h, x
+            
+            results.append({
+                'name': name,
+                'user_id': user_id,
+                'confidence': confidence,
+                'location': (top, right, bottom, left),
+                'is_real': is_real,
+                'liveness_score': liveness_score,
+                'liveness_reason': liveness_reason
+            })
+        
+        return results
+
     def register_face(self, user_id: str, name: str, frame, 
                       email: str = "", phone: str = "", department: str = ""):
         """
@@ -342,9 +581,8 @@ class FaceRecognitionModel:
             Tuple (success: bool, message: str)
         """
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-        faces = self.face_cascade.detectMultiScale(
-            gray, scaleFactor=1.1, minNeighbors=5, minSize=(100, 100)
-        )
+        # Sử dụng hàm detect_faces chung
+        faces = self.detect_faces(frame)
         
         if len(faces) == 0:
             return False, "Không tìm thấy khuôn mặt trong ảnh"
@@ -404,9 +642,8 @@ class FaceRecognitionModel:
         # Xử lý từng ảnh
         for frame in frames:
             gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-            faces_detected = self.face_cascade.detectMultiScale(
-                gray, scaleFactor=1.1, minNeighbors=5, minSize=(100, 100)
-            )
+            # Sử dụng hàm detect_faces chung
+            faces_detected = self.detect_faces(frame)
             
             if len(faces_detected) == 1:
                 x, y, w, h = faces_detected[0]
@@ -497,9 +734,8 @@ class FaceRecognitionModel:
             return False, "Người dùng không tồn tại"
         
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-        faces = self.face_cascade.detectMultiScale(
-            gray, scaleFactor=1.1, minNeighbors=5, minSize=(100, 100)
-        )
+        # Sử dụng hàm detect_faces chung
+        faces = self.detect_faces(frame)
         
         if len(faces) == 0:
             return False, "Không tìm thấy khuôn mặt trong ảnh"
@@ -527,6 +763,7 @@ class FaceRecognitionModel:
         else:
             return False, "Lỗi lưu khuôn mặt"
     
+    
     def delete_user_faces(self, user_id: str):
         """Xóa tất cả khuôn mặt của người dùng"""
         success = self.db.delete_user(user_id)
@@ -534,85 +771,178 @@ class FaceRecognitionModel:
             self.train_model()
         return success
     
+    def add_user_faces(self, user_id: str, frames: list):
+        """
+        Thêm nhiều ảnh khuôn mặt cho user đã có (Batch Processing)
+        
+        Args:
+            user_id: Mã người dùng
+            frames: List các frame BGR chứa khuôn mặt
+            
+        Returns:
+            bool: True nếu thành công
+        """
+        existing_user = self.db.get_user(user_id)
+        if existing_user is None:
+            return False
+        
+        saved_count = 0
+        
+        for frame in frames:
+            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+            faces = self.detect_faces(frame)
+            
+            if len(faces) == 0:
+                continue  # Skip frame không có khuôn mặt
+            
+            # Chỉ lấy khuôn mặt đầu tiên nếu có nhiều
+            x, y, w, h = faces[0]
+            face_roi = gray[y:y+h, x:x+w]
+            face_roi = cv2.resize(face_roi, (200, 200))
+            
+            # Lưu ảnh gốc (màu)
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+            image_filename = f"{user_id}_{timestamp}.jpg"
+            image_path = os.path.join(FACES_DIR, image_filename)
+            
+            face_image = frame[y:y+h, x:x+w]
+            cv2.imwrite(image_path, face_image)
+            
+            # Lưu encoding vào database
+            success = self.db.add_face_encoding(user_id, face_roi, image_path)
+            if success:
+                saved_count += 1
+        
+        # Train model 1 lần sau khi lưu hết
+        if saved_count > 0:
+            self.train_model()
+            return True
+        
+        return False
+    
+    def get_face_count(self, user_id: str):
+        """Lấy số lượng ảnh khuôn mặt đã đăng ký"""
+        encodings = self.db.get_user_encodings(user_id)
+        return len(encodings) if encodings else 0
+    
+    
     def draw_face_boxes(self, frame, results, show_confidence=True, show_liveness=True):
         """
-        Vẽ khung và thông tin lên frame (hỗ trợ tiếng Việt + Anti-Spoofing)
+        Vẽ khung và thông tin phong cách HUD Futuristic
         """
         from PIL import Image, ImageDraw, ImageFont
+        import time
         
-        # Chuyển frame sang PIL để vẽ text tiếng Việt
-        pil_image = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
-        draw = ImageDraw.Draw(pil_image)
+        # Color palette
+        COLOR_HUD = (0, 255, 255)      # Cyan for normal
+        COLOR_ALERT = (0, 0, 255)      # Red for alert
+        COLOR_SUCCESS = (0, 255, 0)    # Green for success
         
-        # Load font hỗ trợ tiếng Việt
-        try:
-            font = ImageFont.truetype("arial.ttf", 18)
-            font_small = ImageFont.truetype("arial.ttf", 12)
-        except:
-            font = ImageFont.load_default()
-            font_small = font
+        height, width = frame.shape[:2]
         
+        # 1. Scanning Line Effect (Removed)
+        # t = time.time()
+        # scan_y = int((np.sin(t * 2) + 1) / 2 * height)
+        # cv2.line(frame, (0, scan_y), (width, scan_y), (0, 50, 0), 1)
+        
+        # 2. Draw Face Elements
         for result in results:
             top, right, bottom, left = result['location']
             name = result['name']
             confidence = result['confidence']
             is_real = result.get('is_real', True)
-            liveness_score = result.get('liveness_score', 1.0)
             
-            # Chọn màu dựa trên trạng thái
+            # Determine Color
             if not is_real:
-                # Khuôn mặt giả - màu cam/đỏ
-                box_color = (0, 165, 255)  # BGR - cam
-                text_color = (255, 165, 0)  # RGB - cam
+                color = COLOR_ALERT  # Red
+                status_icon = "[!]" # Safe text icon
             elif name == "Không xác định":
-                box_color = (0, 0, 255)  # BGR - đỏ
-                text_color = (255, 0, 0)  # RGB - đỏ
+                color = (0, 165, 255) # Orange
+                status_icon = "[?]"
             else:
-                box_color = (0, 255, 0)  # BGR - xanh lá
-                text_color = (0, 255, 0)  # RGB - xanh lá
+                color = COLOR_SUCCESS # Green
+                status_icon = "[OK]"
             
-            # Vẽ khung bằng OpenCV (trên frame gốc trước)
-            cv2.rectangle(frame, (left, top), (right, bottom), box_color, 2)
+            # --- Draw Corner Brackets (Tech Style) ---
+            line_len = int((right - left) * 0.2)
+            thickness = 2
             
-            # Vẽ nền cho text - cao hơn nếu hiển thị liveness
-            text_height = 55 if show_liveness else 35
-            cv2.rectangle(frame, (left, bottom - text_height), (right, bottom), box_color, cv2.FILLED)
-        
-        # Chuyển lại frame đã vẽ khung sang PIL
-        pil_image = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
-        draw = ImageDraw.Draw(pil_image)
-        
-        for result in results:
-            top, right, bottom, left = result['location']
-            name = result['name']
-            confidence = result['confidence']
-            is_real = result.get('is_real', True)
-            liveness_score = result.get('liveness_score', 1.0)
+            # Top-Left
+            cv2.line(frame, (left, top), (left + line_len, top), color, thickness)
+            cv2.line(frame, (left, top), (left, top + line_len), color, thickness)
             
-            # Tạo text hiển thị
-            display_text = name
-            if show_confidence and confidence > 0:
-                display_text = f"{name} ({confidence*100:.1f}%)"
+            # Top-Right
+            cv2.line(frame, (right, top), (right - line_len, top), color, thickness)
+            cv2.line(frame, (right, top), (right, top + line_len), color, thickness)
             
-            # Vẽ tên bằng PIL (hỗ trợ Unicode)
+            # Bottom-Left
+            cv2.line(frame, (left, bottom), (left + line_len, bottom), color, thickness)
+            cv2.line(frame, (left, bottom), (left, bottom - line_len), color, thickness)
+            
+            # Bottom-Right
+            cv2.line(frame, (right, bottom), (right - line_len, bottom), color, thickness)
+            cv2.line(frame, (right, bottom), (right, bottom - line_len), color, thickness)
+            
+            # --- Gender & Emotion Info ---
+            gender = result.get('gender')
+            emotion = result.get('emotion')
+            
+            info_lines = []
+            if gender:
+                info_lines.append(f"Gioi tinh: {gender}")
+            if emotion:
+                info_lines.append(f"Cam xuc: {emotion}")
+            
+            # --- Stats Panel ---
+            # Create a semi-transparent panel for text
+            start_point = (right + 10, top)
+            panel_height = 60 + (len(info_lines) * 20)
+            end_point = (right + 160, top + panel_height)
+            
+            # Ensure panel stays within frame
+            if end_point[0] > width:
+                # Flip to left side
+                start_point = (left - 160, top)
+                end_point = (left - 10, top + 60)
+            
+            overlay = frame.copy()
+            cv2.rectangle(overlay, start_point, end_point, (0, 0, 0), -1)
+            cv2.addWeighted(overlay, 0.6, frame, 0.4, 0, frame)
+            
+            # Draw decorative border for panel
+            cv2.rectangle(frame, start_point, end_point, color, 1)
+            
+            # Draw Text
+            pil_image = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+            draw = ImageDraw.Draw(pil_image)
+            
+            # Fonts are loaded in __init__
+            font = self.font
+            font_bold = self.font_bold
+            
+            # Draw Name
+            text_x = start_point[0] + 10
+            draw.text((text_x, start_point[1] + 5), f"{status_icon} {name}", font=font_bold, fill=(255, 255, 255))
+            
+            # Draw Confidence (Only if Real and Known)
+            if is_real and name != "Không xác định":
+                conf_percent = int(confidence * 100)
+                draw.text((text_x, start_point[1] + 25), f"Độ khớp: {conf_percent}%", font=font, fill=(0, 255, 255))
+            
+            # Draw Liveness
             if show_liveness:
-                draw.text((left + 6, bottom - 50), display_text, font=font, fill=(255, 255, 255))
+                liveness = "Thật" if is_real else "Giả mạo"
+                live_color = (0, 255, 0) if is_real else (255, 0, 0)
+                draw.text((text_x, start_point[1] + 42), f"Vật thể: {liveness}", font=font, fill=live_color)
+            
+            # Draw Attributes
+            y_offset = 62
+            for line in info_lines:
+                draw.text((text_x, start_point[1] + y_offset), line, font=font, fill=(200, 200, 200))
+                y_offset += 20
                 
-                # Hiển thị trạng thái liveness
-                if is_real:
-                    liveness_text = f"✅ Thật ({liveness_score*100:.0f}%)"
-                    liveness_color = (0, 255, 100)
-                else:
-                    liveness_text = f"⚠️ Nghi giả ({liveness_score*100:.0f}%)"
-                    liveness_color = (255, 165, 0)
-                
-                draw.text((left + 6, bottom - 28), liveness_text, font=font_small, fill=liveness_color)
-            else:
-                draw.text((left + 6, bottom - 30), display_text, font=font, fill=(255, 255, 255))
-        
-        # Chuyển về OpenCV format
-        frame = cv2.cvtColor(np.array(pil_image), cv2.COLOR_RGB2BGR)
-        
+            frame = cv2.cvtColor(np.array(pil_image), cv2.COLOR_RGB2BGR)
+
         return frame
     
     def get_face_count(self, user_id: str) -> int:

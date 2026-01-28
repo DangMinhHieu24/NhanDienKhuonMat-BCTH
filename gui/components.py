@@ -32,6 +32,20 @@ class ModernButton(ctk.CTkButton):
             font=ctk.CTkFont(size=14, weight="bold"),
             **kwargs
         )
+        
+        # Micro-animations
+        self.bind("<Enter>", self.on_enter)
+        self.bind("<Leave>", self.on_leave)
+    
+    def on_enter(self, event):
+        """Hiệu ứng khi di chuột vào"""
+        # CTkButton đã có hover effect, nhưng ta có thể thêm logic 
+        # Ví dụ: đổi con trỏ chuột
+        self.configure(cursor="hand2")
+    
+    def on_leave(self, event):
+        """Hiệu ứng khi di chuột ra"""
+        self.configure(cursor="arrow")
 
 
 class ModernEntry(ctk.CTkEntry):
@@ -258,8 +272,11 @@ class MessageDialog(ctk.CTkToplevel):
         ok_btn = ModernButton(self, text="OK", command=self.destroy, style="primary", width=100)
         ok_btn.pack(pady=20)
         
-        # Focus
-        self.focus()
+        # Focus safely
+        try:
+            self.focus()
+        except:
+            pass
 
 
 class ConfirmDialog(ctk.CTkToplevel):
@@ -313,7 +330,11 @@ class ConfirmDialog(ctk.CTkToplevel):
         )
         confirm_btn.pack(side="left", padx=10)
         
-        self.focus()
+        # Focus safely
+        try:
+            self.focus()
+        except:
+            pass
     
     def _confirm(self):
         if self.on_confirm:

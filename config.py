@@ -12,7 +12,7 @@ FACES_DIR = os.path.join(DATA_DIR, "faces")
 DATABASE_PATH = os.path.join(DATA_DIR, "database.db")
 
 # Cấu hình camera
-CAMERA_INDEX = 0
+CAMERA_INDEX = 0  # Camera laptop
 CAMERA_WIDTH = 640
 CAMERA_HEIGHT = 480
 CAMERA_BACKEND = 700  # cv2.CAP_DSHOW (DirectShow) - ổn định hơn trên Windows
@@ -20,6 +20,11 @@ CAMERA_BACKEND = 700  # cv2.CAP_DSHOW (DirectShow) - ổn định hơn trên Win
 # Cấu hình nhận diện
 FACE_RECOGNITION_TOLERANCE = 0.6  # Ngưỡng nhận diện (càng thấp càng chính xác)
 FACE_DETECTION_MODEL = "hog"  # "hog" (nhanh) hoặc "cnn" (chính xác hơn)
+
+# Cấu hình điểm danh
+ATTENDANCE_START_TIME = "08:00"  # Giờ bắt đầu làm việc
+ATTENDANCE_LATE_THRESHOLD = 15   # Cho phép đi muộn (phút) trước khi tính là muộn
+
 
 # Cấu hình giao diện
 APP_NAME = "Hệ Thống Nhận Diện Khuôn Mặt"
@@ -29,18 +34,19 @@ WINDOW_HEIGHT = 700
 
 # Màu sắc giao diện
 COLORS = {
-    "primary": "#2563eb",      # Xanh dương chính
-    "secondary": "#1e40af",    # Xanh dương đậm
-    "success": "#16a34a",      # Xanh lá
-    "danger": "#dc2626",       # Đỏ
-    "warning": "#f59e0b",      # Vàng cam
-    "info": "#0ea5e9",         # Xanh nhạt
-    "light": "#f8fafc",        # Trắng nhạt
-    "dark": "#1e293b",         # Xám đậm
-    "background": "#0f172a",   # Nền tối
-    "card": "#1e293b",         # Nền card
-    "text": "#f1f5f9",         # Chữ sáng
-    "text_secondary": "#94a3b8" # Chữ phụ
+    # Format: (Light Mode, Dark Mode)
+    "primary": ("#3b82f6", "#2563eb"),      # Xanh dương
+    "secondary": ("#60a5fa", "#1e40af"),    # Xanh dương nhạt/đậm
+    "success": ("#22c55e", "#16a34a"),      # Xanh lá
+    "danger": ("#ef4444", "#dc2626"),       # Đỏ
+    "warning": ("#f59e0b", "#d97706"),      # Vàng cam
+    "info": ("#38bdf8", "#0ea5e9"),         # Xanh nhạt
+    "light": ("#f1f5f9", "#f8fafc"),        # Trắng nhạt
+    "dark": ("#cbd5e1", "#1e293b"),         # Xám
+    "background": ("#f8fafc", "#0f172a"),   # Nền: Trắng / Tối
+    "card": ("#ffffff", "#1e293b"),         # Card: Trắng / Tối
+    "text": ("#0f172a", "#f1f5f9"),         # Chữ: Đen / Trắng
+    "text_secondary": ("#475569", "#94a3b8") # Chữ phụ: Xám đậm / Xám nhạt
 }
 
 # Tạo thư mục nếu chưa tồn tại

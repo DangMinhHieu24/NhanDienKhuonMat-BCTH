@@ -261,9 +261,9 @@ class DatabaseManager:
             conn = self.get_connection()
             cursor = conn.cursor()
             cursor.execute('''
-                INSERT INTO recognition_history (user_id, user_name, confidence, status)
-                VALUES (?, ?, ?, ?)
-            ''', (user_id, user_name, confidence, status))
+                INSERT INTO recognition_history (user_id, user_name, confidence, status, recognized_at)
+                VALUES (?, ?, ?, ?, ?)
+            ''', (user_id, user_name, confidence, status, datetime.now()))
             conn.commit()
             conn.close()
             return True
@@ -293,10 +293,6 @@ class DatabaseManager:
         cursor.execute('SELECT COUNT(*) as count FROM users')
         total_users = cursor.fetchone()['count']
         
-        # Tổng số lần nhận diện thành công
-        cursor.execute("SELECT COUNT(*) as count FROM recognition_history WHERE status = 'success'")
-        total_recognitions = cursor.fetchone()['count']
-        
         # Số người đã điểm danh hôm nay (chỉ đếm user còn tồn tại)
         cursor.execute('''
             SELECT COUNT(DISTINCT rh.user_id) as count 
@@ -307,24 +303,30 @@ class DatabaseManager:
         ''')
         today_unique_users = cursor.fetchone()['count']
         
-        # Số lượt nhận diện hôm nay
-        cursor.execute('''
-            SELECT COUNT(*) as count FROM recognition_history 
-            WHERE DATE(recognized_at) = DATE('now', 'localtime')
-        ''')
-        today_count = cursor.fetchone()['count']
+        # Số người chưa điểm danh
+        absent_count = total_users - today_unique_users
         
         # Tính tỷ lệ điểm danh
         attendance_rate = 0
         if total_users > 0:
             attendance_rate = round((today_unique_users / total_users) * 100)
         
+        # Thời gian check-in đầu tiên hôm nay
+        cursor.execute('''
+            SELECT MIN(recognized_at) as first_time 
+            FROM recognition_history 
+            WHERE DATE(recognized_at) = DATE('now', 'localtime') 
+            AND status = 'success'
+        ''')
+        result = cursor.fetchone()
+        first_checkin = result['first_time'] if result and result['first_time'] else None
+        
         conn.close()
         
         return {
             'total_users': total_users,
-            'total_recognitions': total_recognitions,
             'today_unique_users': today_unique_users,
-            'today_count': today_count,
-            'attendance_rate': attendance_rate
+            'absent_count': absent_count,
+            'attendance_rate': attendance_rate,
+            'first_checkin': first_checkin
         }

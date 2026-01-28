@@ -57,15 +57,15 @@ class HistoryFrame(ctk.CTkFrame):
         )
         self.stat_today_attendance.pack(side="left", padx=10, fill="x", expand=True)
         
-        self.stat_rate = StatCard(
-            stats_row, "Tỷ lệ điểm danh", "0%", "📊", COLORS["warning"]
+        self.stat_absent = StatCard(
+            stats_row, "Chưa điểm danh", 0, "❌", COLORS["danger"]
         )
-        self.stat_rate.pack(side="left", padx=10, fill="x", expand=True)
+        self.stat_absent.pack(side="left", padx=10, fill="x", expand=True)
         
-        self.stat_total = StatCard(
-            stats_row, "Tổng lượt nhận diện", 0, "🔍", COLORS["info"]
+        self.stat_first_checkin = StatCard(
+            stats_row, "Check-in đầu tiên", "--:--", "⏰", COLORS["info"]
         )
-        self.stat_total.pack(side="left", padx=10, fill="x", expand=True)
+        self.stat_first_checkin.pack(side="left", padx=10, fill="x", expand=True)
         
         # Main content - 2 columns
         content = ctk.CTkFrame(self, fg_color="transparent")
@@ -157,13 +157,13 @@ class HistoryFrame(ctk.CTkFrame):
         btn_open_folder = ModernButton(
             export_container, text="📂 Mở thư mục xuất",
             command=self.open_export_folder,
-            style="secondary"
+            style="primary" 
         )
         btn_open_folder.pack(fill="x", pady=3)
         
         # ===== CHART SECTION =====
         chart_card = CardFrame(right_frame, title="📈 Đồ thị thống kê")
-        chart_card.grid(row=1, column=0, sticky="ew", pady=(0, 10))
+        chart_card.grid(row=1, column=0, sticky="nsew", pady=(0, 0))
         
         chart_container = ctk.CTkFrame(chart_card, fg_color="transparent")
         chart_container.pack(fill="x", padx=15, pady=10)
@@ -181,15 +181,6 @@ class HistoryFrame(ctk.CTkFrame):
             style="primary"
         )
         btn_chart_user.pack(fill="x", pady=3)
-        
-        # ===== RECENT USERS SECTION =====
-        recent_card = CardFrame(right_frame, title="👤 Người dùng gần đây")
-        recent_card.grid(row=2, column=0, sticky="nsew")
-        
-        self.recent_frame = ctk.CTkScrollableFrame(
-            recent_card, fg_color="transparent"
-        )
-        self.recent_frame.pack(fill="both", expand=True, padx=10, pady=10)
     
     def load_data(self):
         """Tải dữ liệu"""
@@ -201,17 +192,27 @@ class HistoryFrame(ctk.CTkFrame):
         attendance_text = f"{stats['today_unique_users']}/{stats['total_users']}"
         self.stat_today_attendance.update_value(attendance_text)
         
-        # Tỷ lệ điểm danh
-        self.stat_rate.update_value(f"{stats['attendance_rate']}%")
+        # Số người chưa điểm danh
+        self.stat_absent.update_value(stats['absent_count'])
         
-        # Tổng lượt nhận diện
-        self.stat_total.update_value(stats['total_recognitions'])
+        # Thời gian check-in đầu tiên
+        if stats['first_checkin']:
+            # Parse datetime string và format lại
+            try:
+                from datetime import datetime
+                dt = datetime.strptime(stats['first_checkin'], "%Y-%m-%d %H:%M:%S")
+                first_time = dt.strftime("%H:%M")
+            except:
+                first_time = stats['first_checkin'][:5] if len(stats['first_checkin']) >= 5 else "--:--"
+        else:
+            first_time = "--:--"
+        self.stat_first_checkin.update_value(first_time)
         
         # History
         self.load_history()
         
-        # Recent users
-        self.load_recent_users()
+        # Recent users removed
+        # self.load_recent_users()
     
     def load_history(self):
         """Tải lịch sử"""

@@ -6,12 +6,17 @@ import customtkinter as ctk
 import cv2
 from PIL import Image
 import threading
+import queue
 import time
 from datetime import datetime
 from config import COLORS, CAMERA_INDEX, CAMERA_WIDTH, CAMERA_HEIGHT
 from .components import ModernButton, ModernLabel, CardFrame, StatCard
 from utils.helpers import cv2_to_pil
 from utils.sound_manager import get_sound_manager
+
+# Optimization Config
+PROCESS_SCALE = 0.5  # Process at 50% resolution (320x240)
+
 
 
 class RecognitionFrame(ctk.CTkFrame):
@@ -25,8 +30,13 @@ class RecognitionFrame(ctk.CTkFrame):
         self.cap = None
         self.is_camera_running = False
         self.is_recognizing = False
+        
+        # Track người đã được thông báo (chỉ thông báo 1 lần/session)
+        self.announced_users = set()  # Set chứa user_id đã được đọc tên
+        
+        # Giữ lại cho việc lưu database (3 giây cooldown)
         self.last_recognized = {}
-        self.recognition_cooldown = 3  # Giây giữa các lần ghi nhận
+        self.recognition_cooldown = 3
         
         # Sound manager
         self.sound = get_sound_manager()
@@ -38,6 +48,15 @@ class RecognitionFrame(ctk.CTkFrame):
         # Cooldown cho cảnh báo giả mạo (tránh spam âm thanh)
         self.last_spoof_warning = 0
         self.spoof_warning_cooldown = 3  # Giây
+        
+        # Attribute analysis cooldown
+        # Attribute analysis
+        self.cached_attributes = {} 
+        self.attribute_queue = queue.Queue(maxsize=2) # Max 2 pending tasks to avoid lag
+        
+        # Start attribute worker
+        self.worker_running = True
+        threading.Thread(target=self.attribute_worker, daemon=True).start()
         
         self.setup_ui()
     
@@ -237,6 +256,9 @@ class RecognitionFrame(ctk.CTkFrame):
         self.is_camera_running = False
         self.is_recognizing = False
         
+        # Reset announced users cho session mới
+        self.announced_users.clear()
+        
         if self.cap:
             self.cap.release()
             self.cap = None
@@ -282,13 +304,28 @@ class RecognitionFrame(ctk.CTkFrame):
                     if frame_skip >= 3:
                         frame_skip = 0
                         
-                        # Nhận diện với anti-spoofing
-                        cached_results = self.face_model.recognize_faces(
+                        # 1. Detect on SMALL frame (Fast)
+                        small_frame = cv2.resize(frame, (0, 0), fx=PROCESS_SCALE, fy=PROCESS_SCALE)
+                        small_faces = self.face_model.detect_faces(small_frame)
+                        
+                        # 2. Scale coordinates back to ORIGINAL size
+                        scaled_faces = []
+                        for (x, y, w, h) in small_faces:
+                             scaled_faces.append((
+                                 int(x / PROCESS_SCALE),
+                                 int(y / PROCESS_SCALE),
+                                 int(w / PROCESS_SCALE),
+                                 int(h / PROCESS_SCALE)
+                             ))
+                        
+                        # 3. Recognize & Liveness on ORIGINAL frame (High Quality)
+                        cached_results = self.face_model.recognize_faces_from_boxes(
                             frame, 
+                            scaled_faces,
                             check_liveness=self.anti_spoofing_enabled
                         )
                         
-                        # Xử lý kết quả
+                        # Xử lý kết quả (Logic giữ nguyên)
                         for result in cached_results:
                             # Chỉ xử lý nếu là khuôn mặt thật (hoặc anti-spoof tắt)
                             if result['user_id'] is not None:
@@ -301,6 +338,27 @@ class RecognitionFrame(ctk.CTkFrame):
                                     if self.sound_enabled and (current_time - self.last_spoof_warning) > self.spoof_warning_cooldown:
                                         self.sound.play_warning()
                                         self.last_spoof_warning = current_time
+                                        
+                        # --- Attribute Analysis (Async) ---
+                        # Send task to worker
+                        for i, res in enumerate(cached_results):
+                            uid = res.get('user_id')
+                            if not uid: uid = f"unknown_{i}" # Temp ID for unknowns
+                            
+                            # 1. Update from cache
+                            if uid in self.cached_attributes:
+                                res.update(self.cached_attributes[uid])
+                            
+                            # 2. Queue for analysis (if queue not full)
+                            if not self.attribute_queue.full():
+                                top, right, bottom, left = res['location']
+                                h, w = frame.shape[:2]
+                                
+                                # Safety check
+                                if top >= 0 and left >= 0 and bottom <= h and right <= w:
+                                    if bottom > top and right > left:
+                                        face_roi = frame[top:bottom, left:right].copy() # Copy essential!
+                                        self.attribute_queue.put((uid, face_roi))
                     
                     # Vẽ khung với kết quả đã cache (SAU khi flip)
                     frame = self.face_model.draw_face_boxes(
@@ -318,19 +376,22 @@ class RecognitionFrame(ctk.CTkFrame):
                     self.video_label.configure(image=photo, text="")
                     self.video_label.image = photo
             
-            time.sleep(0.01)  # ~100 FPS display, nhận diện mỗi 3 frame
+            # Giảm tải CPU
+            time.sleep(0.02)  # ~50 FPS display loop
     
     def process_recognition(self, result):
         """Xử lý khi nhận diện được người"""
         user_id = result['user_id']
         current_time = time.time()
         
-        # Check cooldown
+        # Check cooldown cho DATABASE (tránh spam lưu lịch sử)
+        should_save_to_db = True
         if user_id in self.last_recognized:
             if current_time - self.last_recognized[user_id] < self.recognition_cooldown:
-                return
+                should_save_to_db = False
         
-        self.last_recognized[user_id] = current_time
+        if should_save_to_db:
+            self.last_recognized[user_id] = current_time
         
         # Lấy thông tin user
         user = self.db.get_user(user_id)
@@ -348,18 +409,20 @@ class RecognitionFrame(ctk.CTkFrame):
             # Avatar
             self.avatar_label.configure(text="✅", fg_color=COLORS["success"])
             
-            # Lưu lịch sử
-            self.db.add_recognition_history(
-                user_id, user['name'],
-                result['confidence'], "success"
-            )
+            # Lưu lịch sử (chỉ khi qua cooldown)
+            if should_save_to_db:
+                self.db.add_recognition_history(
+                    user_id, user['name'],
+                    result['confidence'], "success"
+                )
             
-            # Phát âm thanh nhận diện thành công
-            if self.sound_enabled:
+            # Phát âm thanh + đọc tên (CHỈ 1 LẦN/SESSION)
+            if self.sound_enabled and user_id not in self.announced_users:
                 self.sound.play_recognized(user['name'])
+                self.announced_users.add(user_id)  # Đánh dấu đã thông báo
             
             # Refresh (kiểm tra widget còn tồn tại)
-            if self.winfo_exists():
+            if self.winfo_exists() and should_save_to_db:
                 self.after(100, self.safe_load_history)
                 self.after(100, self.update_stats)
     
@@ -472,6 +535,28 @@ class RecognitionFrame(ctk.CTkFrame):
                 text_color=COLORS["warning"]
             )
     
+    def attribute_worker(self):
+        """Worker thread xử lý phân tích đặc trưng"""
+        while self.worker_running:
+            try:
+                # Get task (blocking with timeout)
+                uid, face_roi = self.attribute_queue.get(timeout=1.0)
+                
+                # Analyze time-consuming part
+                attrs = self.face_model.analyze_face_attributes(face_roi)
+                
+                # Update cache
+                self.cached_attributes[uid] = attrs
+                
+                # Sleep small amount to yield CPU
+                time.sleep(0.1)
+                
+            except queue.Empty:
+                continue
+            except Exception as e:
+                print(f"Worker Error: {e}")
+    
     def cleanup(self):
         """Dọn dẹp"""
+        self.worker_running = False
         self.stop_recognition()
