@@ -10,6 +10,7 @@ from datetime import datetime
 from config import FACES_DIR
 from database.db_manager import DatabaseManager
 from config import FACES_DIR
+from models.liveness_detector import LivenessDetector
 
 # Gender and Emotion labels
 GENDER_LIST = ['Male', 'Female']
@@ -83,6 +84,19 @@ class FaceRecognitionModel:
                 print("✓ Đã tải model Cảm xúc")
             except Exception as e:
                 print(f"⚠ Lỗi tải model Cảm xúc: {e}")
+        
+        # Anti-Spoofing: Dùng Enhanced Heuristics (không dùng CNN)
+        # CNN bị loại bỏ vì không có trained weights
+        self.liveness_detector = None  # Sẽ dùng classical methods trong check_liveness
+        
+        # Face Movement Detection (Anti-Spoofing mới)
+        self.movement_tracking = {
+            'positions': [],  # Lưu vị trí face box qua các frames
+            'max_frames': 60,  # Track trong 2 giây (30 FPS)
+            'min_movement': 60,  # Di chuyển tối thiểu (pixels) - Tăng để tránh hand shake
+            'verified_users': {},  # Dict: user_id -> (timestamp, verified)
+            'current_tracking_id': None  # Face nào đang được track
+        }
     def load_trained_model(self):
         """Load model đã train"""
         try:
@@ -113,61 +127,96 @@ class FaceRecognitionModel:
     
     # ===================== ANTI-SPOOFING =====================
     
-    def check_liveness(self, face_region, gray_face) -> tuple:
+    def check_liveness(self, face_region, gray_face, face_location=None) -> tuple:
         """
         Kiểm tra khuôn mặt có phải là thật không (Anti-Spoofing)
-        Sử dụng nhiều phương pháp:
-        1. Phân tích texture (LBP)
-        2. Kiểm tra độ sắc nét (blur detection)
-        3. Phân tích màu sắc
+        
+        PHƯƠNG PHÁP: Face Movement Detection
+        - Yêu cầu xoay đầu nhẹ (trái/phải)
+        - Track vị trí face box qua frames
+        - Movement > 35px → REAL
+        - Đứng yên → FAKE (ảnh/màn hình)
         
         Args:
             face_region: Vùng khuôn mặt màu (BGR)
             gray_face: Vùng khuôn mặt grayscale
+            face_location: Tuple (x, y, w, h) - vị trí face box (BẮT BUỘC)
             
         Returns:
             Tuple (is_real: bool, confidence: float, reason: str)
         """
-        scores = []
-        reasons = []
+        import time
         
-        # 1. Blur Detection - Ảnh in thường bị blur
-        blur_score = self._check_blur(gray_face)
-        scores.append(blur_score)
-        if blur_score < 0.5:
-            reasons.append("Ảnh bị mờ")
+        # Fallback nếu không có face location
+        if face_location is None:
+            # Dùng classical đơn giản
+            blur_score = self._check_blur(gray_face)
+            color_score = self._check_color(face_region)
+            final = (blur_score + color_score) / 2
+            return final > 0.4, final, "Classical fallback"
         
-        # 2. Texture Analysis - Ảnh in/màn hình có texture khác
-        texture_score = self._check_texture(gray_face)
-        scores.append(texture_score)
-        if texture_score < 0.5:
-            reasons.append("Texture bất thường")
+        x, y, w, h = face_location
+        center_x = x + w // 2
+        center_y = y + h // 2
+        current_pos = (center_x, center_y)
+        current_time = time.time()
         
-        # 3. Color Analysis - Màu sắc ảnh in/màn hình khác
-        color_score = self._check_color(face_region)
-        scores.append(color_score)
-        if color_score < 0.5:
-            reasons.append("Màu sắc bất thường")
+        # Track position
+        self.movement_tracking['positions'].append(current_pos)
         
-        # 4. Edge Analysis - Cạnh của khuôn mặt thật vs giả
-        edge_score = self._check_edges(gray_face)
-        scores.append(edge_score)
-        if edge_score < 0.5:
-            reasons.append("Cạnh bất thường")
+        # Keep only max_frames
+        if len(self.movement_tracking['positions']) > self.movement_tracking['max_frames']:
+            self.movement_tracking['positions'].pop(0)
         
-        # --- Weighted Scoring (No Veto for standard webcams) ---
-        # Texture: 30%, Color: 30%, Blur: 20%, Edge: 20%
-        # Reduced texture weight since it's less reliable on webcams
-        final_score = (texture_score * 0.3) + (color_score * 0.3) + \
-                      (blur_score * 0.2) + (edge_score * 0.2)
+        # Need at least 30 frames (~1 second)
+        if len(self.movement_tracking['positions']) < 30:
+            progress = len(self.movement_tracking['positions']) / 30.0
+            # QUAN TRỌNG: Return FALSE để block recognition
+            return False, progress, f"⚠ Hãy xoay đầu để xác thực... ({len(self.movement_tracking['positions'])}/30)"
         
-        # Ngưỡng quyết định (Lenient for real-world use)
-        threshold = 0.45
-        is_real = final_score >= threshold
+        # Calculate max movement
+        positions = self.movement_tracking['positions']
+        max_movement = 0
         
-        reason = "Khuôn mặt thật" if is_real else "; ".join(reasons) if reasons else "Nghi ngờ giả mạo"
+        for i in range(len(positions)):
+            for j in range(i + 1, len(positions)):
+                dist = ((positions[i][0] - positions[j][0]) ** 2 + 
+                       (positions[i][1] - positions[j][1]) ** 2) ** 0.5
+                max_movement = max(max_movement, dist)
         
-        return is_real, final_score, reason
+        min_required = self.movement_tracking['min_movement']
+        
+        # Kiểm tra nếu đã verified cho vị trí tương tự (trong 60s)
+        last_verified_pos = self.movement_tracking.get('last_verified_pos')
+        last_verified_time = self.movement_tracking.get('last_verified_time', 0)
+        
+        if last_verified_pos is not None and last_verified_time > 0:
+            # Tính khoảng cách giữa vị trí hiện tại và vị trí đã verify
+            pos_diff = ((current_pos[0] - last_verified_pos[0]) ** 2 +
+                       (current_pos[1] - last_verified_pos[1]) ** 2) ** 0.5
+            
+            # Nếu vị trí gần nhau (<30px) VÀ trong 60s → Dùng cache
+            if pos_diff < 30 and (current_time - last_verified_time) < 60.0:
+                conf = min(max_movement / min_required, 1.0)
+                return True, conf, "Đã xác minh"
+            elif pos_diff >= 30:
+                # Vị trí khác xa → Reset (người/vật khác)
+                self.movement_tracking['positions'] = []
+                self.movement_tracking['last_verified_pos'] = None
+                self.movement_tracking['last_verified_time'] = 0
+                # Tiếp tục check movement bình thường
+        
+        # Check movement threshold
+        if max_movement >= min_required:
+            # PASS - enough movement
+            self.movement_tracking['last_verified_pos'] = current_pos
+            self.movement_tracking['last_verified_time'] = current_time
+            confidence = min(max_movement / (min_required * 2), 1.0)
+            return True, confidence, f"Người thật ({max_movement:.0f}px)"
+        else:
+            # FAIL - not enough, ask to move
+            progress = max_movement / min_required
+            return False, progress, f"Hãy xoay đầu nhẹ ({max_movement:.0f}/{min_required}px)"
     
     def _check_blur(self, gray_face) -> float:
         """
@@ -456,9 +505,11 @@ class FaceRecognitionModel:
             face_roi = cv2.resize(face_roi, (200, 200))
             face_color = frame[y:y+h, x:x+w]
             
-            # Kiểm tra Anti-Spoofing
+            # Kiểm tra Anti-Spoofing (với face location)
             if check_liveness:
-                is_real, liveness_score, liveness_reason = self.check_liveness(face_color, face_roi)
+                is_real, liveness_score, liveness_reason = self.check_liveness(
+                    face_color, face_roi, face_location=(x, y, w, h)
+                )
             
             # Chỉ nhận diện nếu khuôn mặt thật
             if is_real and len(self.label_to_user) > 0:
@@ -467,12 +518,10 @@ class FaceRecognitionModel:
                     
                     # LBPH: conf càng thấp càng giống (0 = hoàn toàn giống)
                     # Chuyển thành confidence 0-1 (càng cao càng giống)
-                    if conf < 100:  # Ngưỡng nhận diện
-                        # Map distance to confidence using squared fall-off
-                        # LBPH distance ~30-50 is a good match.
-                        # Linear: 50 -> 50%
-                        # Squared: 50 -> 75% (matches user expectation better)
-                        confidence = 1.0 - (conf / 100.0) ** 2
+                    if conf < 60:  # Ngưỡng CHẶT để tránh nhận nhầm
+                        # LBPH distance ~20-40 is a good match
+                        # Distance > 60 → Reject
+                        confidence = 1.0 - (conf / 60.0) ** 2
                         
                         if label in self.label_to_user:
                             user_id = self.label_to_user[label]
@@ -533,15 +582,17 @@ class FaceRecognitionModel:
             face_roi = cv2.resize(face_roi, (200, 200))
             face_color = frame[y:y+h, x:x+w]
             
-            # Kiểm tra Anti-Spoofing (High Quality Analysis)
+            # Kiểm tra Anti-Spoofing (với face location)
             if check_liveness:
-                is_real, liveness_score, liveness_reason = self.check_liveness(face_color, face_roi)
+                is_real, liveness_score, liveness_reason = self.check_liveness(
+                    face_color, face_roi, face_location=(x, y, w, h)
+                )
             
             # Chỉ nhận diện nếu khuôn mặt thật
             if is_real and len(self.label_to_user) > 0:
                 try:
                     label, conf = self.recognizer.predict(face_roi)
-                    if conf < 100:  
+                    if conf < 60:  # Chặt hơn để tránh false positive  
                         confidence = 1.0 - (conf / 100.0) ** 2
                         if label in self.label_to_user:
                             user_id = self.label_to_user[label]
@@ -844,6 +895,33 @@ class FaceRecognitionModel:
         # t = time.time()
         # scan_y = int((np.sin(t * 2) + 1) / 2 * height)
         # cv2.line(frame, (0, scan_y), (width, scan_y), (0, 50, 0), 1)
+        
+        # 1.5. Global Anti-Spoof Status (Góc trên-trái màn hình)
+        if show_liveness and len(results) > 0:
+            # Lấy liveness_reason từ face đầu tiên (nếu có)
+            first_result = results[0]
+            is_real = first_result.get('is_real', True)
+            liveness_reason = first_result.get('liveness_reason', '')
+            
+            if liveness_reason and not is_real:
+                # Vẽ background box
+                pil_image = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+                draw = ImageDraw.Draw(pil_image)
+                
+                msg_text = f"🔍 {liveness_reason}"
+                text_width = len(msg_text) * 7
+                
+                # Semi-transparent background
+                overlay = frame.copy()
+                cv2.rectangle(overlay, (10, 10), (min(text_width + 20, width - 10), 45), (0, 0, 0), -1)
+                cv2.addWeighted(overlay, 0.75, frame, 0.25, 0, frame)
+                cv2.rectangle(frame, (10, 10), (min(text_width + 20, width - 10), 45), (0, 255, 255), 2)
+                
+                # Draw text
+                pil_image = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+                draw = ImageDraw.Draw(pil_image)
+                draw.text((20, 20), msg_text, font=self.font_bold, fill=(0, 255, 255))
+                frame = cv2.cvtColor(np.array(pil_image), cv2.COLOR_RGB2BGR)
         
         # 2. Draw Face Elements
         for result in results:

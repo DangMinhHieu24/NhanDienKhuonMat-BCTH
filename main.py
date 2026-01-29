@@ -14,16 +14,12 @@ Tác giả: [Tên sinh viên]
 MSSV: [Mã số sinh viên]
 Môn học: [Tên môn học]
 """
-import sys
-import os
-
-# Thêm thư mục gốc vào path
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-
+import customtkinter as ctk
 from config import APP_NAME, APP_VERSION, create_directories
 from database.db_manager import DatabaseManager
 from models.face_recognition_model import FaceRecognitionModel
 from gui.main_window import MainWindow
+from gui.login_frame import LoginFrame
 
 
 def main():
@@ -32,38 +28,50 @@ def main():
     print(f"║{APP_NAME:^50}║")
     print(f"║{f'Version {APP_VERSION}':^50}║")
     print(f"╚{'═'*50}╝")
-    print()
     
     # Tạo thư mục cần thiết
-    print("📁 Đang khởi tạo thư mục...")
     create_directories()
     
     # Khởi tạo database
-    print("📦 Đang kết nối database...")
     db_manager = DatabaseManager()
     
-    # Khởi tạo model nhận diện
-    print("🤖 Đang tải model nhận diện khuôn mặt...")
+    # Khởi tạo model
     try:
         face_model = FaceRecognitionModel()
-        print(f"   ✓ Đã tải {len(face_model.label_to_user)} người dùng")
     except Exception as e:
-        print(f"   ⚠ Lỗi tải model: {e}")
+        print(f"Models error: {e}")
         face_model = FaceRecognitionModel.__new__(FaceRecognitionModel)
         face_model.db = db_manager
         face_model.label_to_user = {}
-        face_model.user_to_label = {}
     
-    # Khởi tạo giao diện
-    print("🎨 Đang khởi tạo giao diện...")
-    print()
-    print("=" * 52)
-    print("🚀 Ứng dụng đang chạy! Đóng cửa sổ để thoát.")
-    print("=" * 52)
+    # --- LOGIN FLOW ---
+    # Launch Login Window
+    login_app = ctk.CTk()
+    login_app.title(f"Đăng nhập - {APP_NAME}")
+    login_app.geometry("500x600")
     
-    # Chạy ứng dụng
-    app = MainWindow(face_model, db_manager)
-    app.mainloop()
+    # Center on screen
+    w, h = 500, 600
+    ws = login_app.winfo_screenwidth()
+    hs = login_app.winfo_screenheight()
+    x = (ws/2) - (w/2)
+    y = (hs/2) - (h/2)
+    login_app.geometry('%dx%d+%d+%d' % (w, h, x, y))
+    
+    def on_login_success():
+        print("✅ Logged in successfully!")
+        login_app.destroy()
+        
+        # Launch Main Window
+        app = MainWindow(face_model, db_manager)
+        app.mainloop()
+        
+    login_frame = LoginFrame(login_app, on_login_success)
+    login_frame.pack(fill="both", expand=True)
+    
+    login_app.mainloop()
+
+
 
 
 if __name__ == "__main__":
