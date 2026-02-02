@@ -1,0 +1,83 @@
+<mxfile host="app.diagrams.net" modified="2026-01-29T14:15:00.000Z" agent="5.0" version="24.0.0">
+  <diagram name="4-Layer Architecture" id="arch-diagram-v3">
+    <mxGraphModel dx="1434" dy="796" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="900" pageHeight="1100" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        
+        <!-- PRESENTATION LAYER -->
+        <mxCell id="pres-layer" value="PRESENTATION LAYER (Giao diện Người dùng)" style="swimlane;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;startSize=30;fontStyle=1;fontSize=14;align=left;spacingLeft=10;" vertex="1" parent="1">
+          <mxGeometry x="280" y="40" width="440" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="gui-auth" value="Đăng nhập &amp; Đăng ký" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;" vertex="1" parent="pres-layer">
+          <mxGeometry x="20" y="50" width="120" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="gui-attend" value="Giao diện Điểm danh&#xa;(Real-time Camera)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;" vertex="1" parent="pres-layer">
+          <mxGeometry x="150" y="50" width="140" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="gui-manage" value="Quản lý &amp; Báo cáo" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;" vertex="1" parent="pres-layer">
+          <mxGeometry x="300" y="50" width="120" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="lib-ui" value="Library: CustomTkinter" style="text;html=1;strokeColor=none;fillColor=none;align=right;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontStyle=2;fontSize=11;" vertex="1" parent="pres-layer">
+          <mxGeometry x="280" y="110" width="140" height="20" as="geometry" />
+        </mxCell>
+        
+        <!-- BUSINESS LOGIC LAYER -->
+        <mxCell id="biz-layer" value="BUSINESS LOGIC LAYER (Xử lý Nghiệp vụ)" style="swimlane;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;startSize=30;fontStyle=1;fontSize=14;align=left;spacingLeft=10;" vertex="1" parent="1">
+          <mxGeometry x="280" y="240" width="440" height="180" as="geometry" />
+        </mxCell>
+        <mxCell id="biz-attend" value="Xử lý Điểm danh" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#d6b656;" vertex="1" parent="biz-layer">
+          <mxGeometry x="30" y="50" width="110" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="biz-user" value="Quản lý User&#xa;(CRUD)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#d6b656;" vertex="1" parent="biz-layer">
+          <mxGeometry x="160" y="50" width="110" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="biz-spoof" value="Logic Chống giả mạo" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#d6b656;" vertex="1" parent="biz-layer">
+          <mxGeometry x="290" y="50" width="130" height="50" as="geometry" />
+        </mxCell>
+         <mxCell id="biz-bridge" value="Core Controller (Kết nối Giao diện &amp; Dữ liệu)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontStyle=2" vertex="1" parent="biz-layer">
+          <mxGeometry x="30" y="120" width="390" height="30" as="geometry" />
+        </mxCell>
+
+        <!-- AI LAYER -->
+        <mxCell id="ai-layer" value="AI &amp; COMPUTER VISION LAYER" style="swimlane;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;startSize=30;fontStyle=1;fontSize=14;align=center;" vertex="1" parent="1">
+          <mxGeometry x="40" y="240" width="200" height="280" as="geometry" />
+        </mxCell>
+        <mxCell id="ai-detect" value="Face Detection&#xa;(SSD ResNet-10)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#b85450;" vertex="1" parent="ai-layer">
+          <mxGeometry x="20" y="60" width="160" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="ai-recog" value="Face Recognition&#xa;(LBPH)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#b85450;" vertex="1" parent="ai-layer">
+          <mxGeometry x="20" y="130" width="160" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="ai-analy" value="Image Analysis&#xa;(Fake Detection)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#b85450;" vertex="1" parent="ai-layer">
+          <mxGeometry x="20" y="200" width="160" height="50" as="geometry" />
+        </mxCell>
+        
+        <!-- DATA LAYER -->
+        <mxCell id="data-layer" value="DATA LAYER (Dữ liệu)" style="swimlane;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;startSize=30;fontStyle=1;fontSize=14;align=left;spacingLeft=10;" vertex="1" parent="1">
+          <mxGeometry x="280" y="480" width="440" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="db-sqlite" value="SQLite Database" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=15;fillColor=#f5f5f5;strokeColor=#666666;fontStyle=1;" vertex="1" parent="data-layer">
+          <mxGeometry x="40" y="50" width="100" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="data-items" value="- User Info (Thông tin)&#xa;- Face Vectors (Khuôn mặt)&#xa;- History Logs (Lịch sử)" style="shape=note;whiteSpace=wrap;html=1;backgroundOutline=1;darkOpacity=0.05;fillColor=#ffffff;strokeColor=#82b366;align=left;size=15;" vertex="1" parent="data-layer">
+          <mxGeometry x="180" y="50" width="220" height="70" as="geometry" />
+        </mxCell>
+        
+        <!-- ARROWS -->
+        <mxCell id="arr1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;exitX=0.5;exitY=1;strokeWidth=2;" edge="1" parent="1" source="pres-layer" target="biz-layer">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="arr2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;exitX=0.5;exitY=1;strokeWidth=2;" edge="1" parent="1" source="biz-layer" target="data-layer">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="arr3" value="Process Request" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=1;entryY=0.5;exitX=0;exitY=0.5;strokeWidth=2;startArrow=classic;endArrow=classic;" edge="1" parent="1" source="biz-layer" target="ai-layer">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

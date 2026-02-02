@@ -1,0 +1,452 @@
+<mxfile host="app.diagrams.net" modified="2026-01-29T12:56:00.000Z" agent="5.0" version="24.0.0">
+  <diagram name="1. Login Flow" id="login-flow">
+    <mxGraphModel dx="1434" dy="796" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
+      <root>
+        <mxCell id="login-0" />
+        <mxCell id="login-1" parent="login-0" />
+        
+        <mxCell id="login-start" value="" style="ellipse;whiteSpace=wrap;html=1;fillColor=#000000;" vertex="1" parent="login-1">
+          <mxGeometry x="375" y="40" width="40" height="40" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="login-show" value="Hiển thị màn hình đăng nhập" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=14;" vertex="1" parent="login-1">
+          <mxGeometry x="315" y="120" width="160" height="60" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="login-e1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;fontSize=12;" edge="1" parent="login-1" source="login-start" target="login-show">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="login-input" value="Nhập username &amp; password" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=14;" vertex="1" parent="login-1">
+          <mxGeometry x="315" y="220" width="160" height="60" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="login-e2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;fontSize=12;" edge="1" parent="login-1" source="login-show" target="login-input">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="login-check" value="username == admin&lt;br&gt;&amp;&amp;&lt;br&gt;password == admin?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=14;" vertex="1" parent="login-1">
+          <mxGeometry x="295" y="320" width="200" height="100" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="login-e3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;fontSize=12;" edge="1" parent="login-1" source="login-input" target="login-check">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="login-error" value="Hiển thị lỗi: Sai tài khoản hoặc mật khẩu" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=14;" vertex="1" parent="login-1">
+          <mxGeometry x="100" y="340" width="140" height="60" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="login-e4" value="Sai" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;fontSize=13;" edge="1" parent="login-1" source="login-check" target="login-error">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="login-clear" value="Xóa password &amp; focus" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=14;" vertex="1" parent="login-1">
+          <mxGeometry x="100" y="440" width="140" height="50" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="login-e5" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;fontSize=12;" edge="1" parent="login-1" source="login-error" target="login-clear">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="login-e6" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;entryX=0;entryY=0.5;fontSize=12;" edge="1" parent="login-1" source="login-clear" target="login-input">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="50" y="465" />
+              <mxPoint x="50" y="250" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        
+        <mxCell id="login-success" value="Hiển thị: Đăng nhập thành công!" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="login-1">
+          <mxGeometry x="550" y="340" width="140" height="60" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="login-e7" value="Đúng" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;fontSize=13;" edge="1" parent="login-1" source="login-check" target="login-success">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="login-main" value="Mở MainWindow (Hệ thống chính)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="login-1">
+          <mxGeometry x="550" y="440" width="140" height="60" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="login-e8" value="Delay 500ms" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;fontSize=13;" edge="1" parent="login-1" source="login-success" target="login-main">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="login-end" value="" style="ellipse;whiteSpace=wrap;html=1;fillColor=#000000;" vertex="1" parent="login-1">
+          <mxGeometry x="600" y="540" width="40" height="40" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="login-e9" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;fontSize=12;" edge="1" parent="login-1" source="login-main" target="login-end">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+      </root>
+    </mxGraphModel>
+  </diagram>
+  
+  <diagram name="2. Registration Flow" id="register-flow">
+    <mxGraphModel dx="1434" dy="796" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1400" math="0" shadow="0">
+      <root>
+        <mxCell id="reg-0" />
+        <mxCell id="reg-1" parent="reg-0" />
+        
+        <mxCell id="reg-start" value="" style="ellipse;whiteSpace=wrap;html=1;fillColor=#000000;" vertex="1" parent="reg-1">
+          <mxGeometry x="375" y="40" width="40" height="40" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-input" value="Nhập thông tin: ID, Tên, SĐT, Email" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=14;" vertex="1" parent="reg-1">
+          <mxGeometry x="315" y="120" width="160" height="70" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-e1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;" edge="1" parent="reg-1" source="reg-start" target="reg-input">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-camera" value="Bật camera" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=14;" vertex="1" parent="reg-1">
+          <mxGeometry x="315" y="230" width="160" height="50" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-e2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;" edge="1" parent="reg-1" source="reg-input" target="reg-camera">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-choice" value="Chọn chế độ chụp?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=14;" vertex="1" parent="reg-1">
+          <mxGeometry x="315" y="320" width="160" height="80" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-e3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;" edge="1" parent="reg-1" source="reg-camera" target="reg-choice">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-auto" value="Chụp tự động (tối đa 10 ảnh, 0.5s/ảnh)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="reg-1">
+          <mxGeometry x="90" y="450" width="150" height="60" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-e4" value="Tự động" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=13;" edge="1" parent="reg-1" source="reg-choice" target="reg-auto">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-manual" value="Chụp thủ công (Click button)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="reg-1">
+          <mxGeometry x="320" y="450" width="150" height="60" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-e5" value="Thủ công" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=13;" edge="1" parent="reg-1" source="reg-choice" target="reg-manual">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-upload" value="Tải ảnh từ máy tính" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="reg-1">
+          <mxGeometry x="550" y="450" width="140" height="60" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-e6" value="Upload" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=13;" edge="1" parent="reg-1" source="reg-choice" target="reg-upload">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-detect" value="Detect face trong ảnh?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=14;" vertex="1" parent="reg-1">
+          <mxGeometry x="315" y="560" width="160" height="80" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-e7" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;" edge="1" parent="reg-1" source="reg-auto" target="reg-detect">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-e8" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;" edge="1" parent="reg-1" source="reg-manual" target="reg-detect">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-e9" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;" edge="1" parent="reg-1" source="reg-upload" target="reg-detect">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-noface" value="Hiển thị lỗi: Không phát hiện khuôn mặt" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=14;" vertex="1" parent="reg-1">
+          <mxGeometry x="550" y="570" width="140" height="60" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-e10" value="Không" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=13;" edge="1" parent="reg-1" source="reg-detect" target="reg-noface">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-e11" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;" edge="1" parent="reg-1" source="reg-noface" target="reg-choice">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="750" y="600" />
+              <mxPoint x="750" y="360" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        
+        <mxCell id="reg-add" value="Thêm ảnh vào danh sách" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="reg-1">
+          <mxGeometry x="315" y="680" width="160" height="50" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-e12" value="Có" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=13;" edge="1" parent="reg-1" source="reg-detect" target="reg-add">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-preview" value="Hiển thị preview grid ảnh đã chụp" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=14;" vertex="1" parent="reg-1">
+          <mxGeometry x="315" y="770" width="160" height="50" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-e13" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;" edge="1" parent="reg-1" source="reg-add" target="reg-preview">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-enough" value="Đủ 5-10 ảnh?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=14;" vertex="1" parent="reg-1">
+          <mxGeometry x="315" y="860" width="160" height="80" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-e14" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;" edge="1" parent="reg-1" source="reg-preview" target="reg-enough">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-e15" value="Chưa đủ" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=13;" edge="1" parent="reg-1" source="reg-enough" target="reg-choice">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="50" y="900" />
+              <mxPoint x="50" y="360" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        
+        <mxCell id="reg-validate" value="Kiểm tra thông tin: ID, Email, SĐT" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=14;" vertex="1" parent="reg-1">
+          <mxGeometry x="315" y="980" width="160" height="60" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-e16" value="Đủ" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=13;" edge="1" parent="reg-1" source="reg-enough" target="reg-validate">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-train" value="Train LBPH model với ảnh đã chụp" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="reg-1">
+          <mxGeometry x="315" y="1080" width="160" height="60" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-e17" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;" edge="1" parent="reg-1" source="reg-validate" target="reg-train">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-save" value="Lưu vào database: users &amp; face_encodings" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="reg-1">
+          <mxGeometry x="315" y="1180" width="160" height="70" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-e18" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;" edge="1" parent="reg-1" source="reg-train" target="reg-save">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-success" value="Thông báo: Đăng ký thành công!" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="reg-1">
+          <mxGeometry x="315" y="1290" width="160" height="60" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-e19" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;" edge="1" parent="reg-1" source="reg-save" target="reg-success">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-end" value="" style="ellipse;whiteSpace=wrap;html=1;fillColor=#000000;" vertex="1" parent="reg-1">
+          <mxGeometry x="375" y="1380" width="40" height="40" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-e20" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;" edge="1" parent="reg-1" source="reg-success" target="reg-end">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+      </root>
+    </mxGraphModel>
+  </diagram>
+  
+  <diagram name="3. Recognition Flow" id="recognition-flow">
+    <mxGraphModel dx="1434" dy="796" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="900" pageHeight="1600" math="0" shadow="0">
+      <root>
+        <mxCell id="rec-0" />
+        <mxCell id="rec-1" parent="rec-0" />
+        
+        <mxCell id="rec-start" value="" style="ellipse;whiteSpace=wrap;html=1;fillColor=#000000;" vertex="1" parent="rec-1">
+          <mxGeometry x="400" y="40" width="40" height="40" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-camera" value="Bật camera &amp; Anti-Spoofing" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=14;" vertex="1" parent="rec-1">
+          <mxGeometry x="340" y="120" width="160" height="60" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-e1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;" edge="1" parent="rec-1" source="rec-start" target="rec-camera">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-frame" value="Capture frame từ camera" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=14;" vertex="1" parent="rec-1">
+          <mxGeometry x="340" y="220" width="160" height="50" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-e2" value="Loop" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=13;" edge="1" parent="rec-1" source="rec-camera" target="rec-frame">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-detect" value="Detect Face (SSD)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=14;" vertex="1" parent="rec-1">
+          <mxGeometry x="340" y="310" width="160" height="50" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-e3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;" edge="1" parent="rec-1" source="rec-frame" target="rec-detect">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-found" value="Tìm thấy face?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=14;" vertex="1" parent="rec-1">
+          <mxGeometry x="350" y="400" width="140" height="70" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-e4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;" edge="1" parent="rec-1" source="rec-detect" target="rec-found">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-e5" value="Không" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;fontSize=13;" edge="1" parent="rec-1" source="rec-found" target="rec-frame">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="580" y="435" />
+              <mxPoint x="580" y="245" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        
+        <mxCell id="rec-track" value="Track vị trí face (center_x, center_y)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="rec-1">
+          <mxGeometry x="340" y="510" width="160" height="60" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-e6" value="Có" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=13;" edge="1" parent="rec-1" source="rec-found" target="rec-track">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-cache-check" value="Vị trí gần last_verified (&lt;30px) &amp; trong 60s?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=14;" vertex="1" parent="rec-1">
+          <mxGeometry x="315" y="610" width="210" height="90" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-e-cache" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;" edge="1" parent="rec-1" source="rec-track" target="rec-cache-check">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-count" value="Đếm frames &gt;= 30?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=14;" vertex="1" parent="rec-1">
+          <mxGeometry x="340" y="740" width="160" height="70" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-e7" value="Không" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=13;" edge="1" parent="rec-1" source="rec-cache-check" target="rec-count">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-wait" value="Hiển thị: Hãy xoay đầu để xác thực" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=14;" vertex="1" parent="rec-1">
+          <mxGeometry x="120" y="745" width="140" height="60" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-e8" value="Chưa" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=13;" edge="1" parent="rec-1" source="rec-count" target="rec-wait">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-e9" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;" edge="1" parent="rec-1" source="rec-wait" target="rec-frame">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="50" y="775" />
+              <mxPoint x="50" y="245" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        
+        <mxCell id="rec-move" value="Tính max_movement giữa các positions" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="rec-1">
+          <mxGeometry x="340" y="850" width="160" height="60" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-e10" value="Đủ" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=13;" edge="1" parent="rec-1" source="rec-count" target="rec-move">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-movecheck" value="max_movement &gt;= 60px?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=14;" vertex="1" parent="rec-1">
+          <mxGeometry x="340" y="950" width="160" height="80" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-e11" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;" edge="1" parent="rec-1" source="rec-move" target="rec-movecheck">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-nomove" value="Hiển thị: Hãy xoay đầu nhẹ" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=14;" vertex="1" parent="rec-1">
+          <mxGeometry x="120" y="960" width="140" height="60" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-e12" value="Không" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=13;" edge="1" parent="rec-1" source="rec-movecheck" target="rec-nomove">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-e13" value="FAIL" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=13;" edge="1" parent="rec-1" source="rec-nomove" target="rec-frame">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="30" y="990" />
+              <mxPoint x="30" y="245" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        
+        <mxCell id="rec-recognize" value="Nhận diện LBPH (confidence &lt; 60)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=14;" vertex="1" parent="rec-1">
+          <mxGeometry x="340" y="1070" width="160" height="60" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-e14" value="PASS" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=13;" edge="1" parent="rec-1" source="rec-movecheck" target="rec-recognize">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-e-cache-skip" value="Có (Cache)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;entryX=1;entryY=0.5;fontSize=13;" edge="1" parent="rec-1" source="rec-cache-check" target="rec-recognize">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="700" y="655" />
+              <mxPoint x="700" y="1100" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        
+        <mxCell id="rec-known" value="Nhận diện được (conf &lt; 60)?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=14;" vertex="1" parent="rec-1">
+          <mxGeometry x="330" y="1170" width="180" height="80" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-e15" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;" edge="1" parent="rec-1" source="rec-recognize" target="rec-known">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-unknown" value="Hiển thị: Không xác định" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=14;" vertex="1" parent="rec-1">
+          <mxGeometry x="120" y="1180" width="130" height="60" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-e16" value="Không" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=13;" edge="1" parent="rec-1" source="rec-known" target="rec-unknown">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-e17" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;" edge="1" parent="rec-1" source="rec-unknown" target="rec-frame">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="20" y="1210" />
+              <mxPoint x="20" y="245" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        
+        <mxCell id="rec-getuser" value="Lấy thông tin user từ database" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="rec-1">
+          <mxGeometry x="340" y="1290" width="160" height="60" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-e18" value="Có" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=13;" edge="1" parent="rec-1" source="rec-known" target="rec-getuser">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-ui" value="Cập nhật UI + Save history + TTS" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="rec-1">
+          <mxGeometry x="340" y="1390" width="160" height="60" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-e19" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;" edge="1" parent="rec-1" source="rec-getuser" target="rec-ui">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rec-e20" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;fontSize=12;" edge="1" parent="rec-1" source="rec-ui" target="rec-frame">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="750" y="1420" />
+              <mxPoint x="750" y="245" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
