@@ -39,10 +39,13 @@ def main():
     try:
         face_model = FaceRecognitionModel()
     except Exception as e:
-        print(f"Models error: {e}")
-        face_model = FaceRecognitionModel.__new__(FaceRecognitionModel)
-        face_model.db = db_manager
-        face_model.label_to_user = {}
+        print(f"❌ Critical Error: Cannot initialize Face Model: {e}")
+        # Show error dialog (requires a root window, but we are in console mostly here before UI)
+        # We will try to continue with a degraded model or exit
+        import traceback
+        traceback.print_exc()
+        input("Press Enter to exit...")
+        return
     
     # --- LOGIN FLOW ---
     # Launch Login Window

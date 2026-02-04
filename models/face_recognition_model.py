@@ -1,7 +1,3 @@
-"""
-Model nhận diện khuôn mặt
-Sử dụng OpenCV LBPH Face Recognizer
-"""
 import cv2
 import numpy as np
 import os
@@ -9,14 +5,11 @@ import pickle
 from datetime import datetime
 from config import FACES_DIR
 from database.db_manager import DatabaseManager
-from config import FACES_DIR
-from models.liveness_detector import LivenessDetector
+from utils.pose_estimator import PoseEstimator
 
 # Gender and Emotion labels
 GENDER_LIST = ['Male', 'Female']
 EMOTION_LIST = ['Neutral', 'Happy', 'Surprise', 'Sad', 'Anger', 'Disgust', 'Fear', 'Contempt']
-
-
 
 class FaceRecognitionModel:
     """Lớp xử lý nhận diện khuôn mặt sử dụng OpenCV"""
@@ -60,7 +53,6 @@ class FaceRecognitionModel:
             from PIL import ImageFont
             self.font = ImageFont.load_default()
             self.font_bold = self.font
-            self.font_bold = self.font
             
         # --- Load Gender & Emotion Models ---
         self.gender_net = None
@@ -85,17 +77,31 @@ class FaceRecognitionModel:
             except Exception as e:
                 print(f"⚠ Lỗi tải model Cảm xúc: {e}")
         
-        # Anti-Spoofing: Dùng Enhanced Heuristics (không dùng CNN)
-        # CNN bị loại bỏ vì không có trained weights
-        self.liveness_detector = None  # Sẽ dùng classical methods trong check_liveness
+        # Pose Estimator for Directional Challenge
+        try:
+            self.pose_estimator = PoseEstimator()
+            print("✓ Đã tải PoseEstimator (MediaPipe)")
+        except Exception as e:
+            print(f"⚠ Không thể khởi tạo PoseEstimator: {e}")
+            self.pose_estimator = None
         
-        # Face Movement Detection (Anti-Spoofing mới)
+        # Face Movement Detection (Anti-Spoofing nâng cao)
         self.movement_tracking = {
             'positions': [],  # Lưu vị trí face box qua các frames
+            'sizes': [],  # Lưu kích thước (w*h) qua các frames
+            'aspect_ratios': [],  # Lưu tỷ lệ w/h qua các frames
             'max_frames': 60,  # Track trong 2 giây (30 FPS)
-            'min_movement': 60,  # Di chuyển tối thiểu (pixels) - Tăng để tránh hand shake
+            'min_movement': 35,  # Di chuyển tối thiểu (pixels)
             'verified_users': {},  # Dict: user_id -> (timestamp, verified)
-            'current_tracking_id': None  # Face nào đang được track
+            'current_tracking_id': None,  # Face nào đang được track
+            'last_verified_pos': None,
+            'last_verified_time': 0,
+            # Directional Challenge (NEW)
+            'challenge_direction': None,  # 'LEFT', 'RIGHT', 'UP', None
+            'challenge_start_time': 0,
+            'challenge_timeout': 15,  # 15 giây để hoàn thành (tăng từ 10s)
+            'challenge_frames_matched': 0,  # Số frames đã match hướng
+            'challenge_frames_required': 10,  # Cần 10 frames (~0.33s) để confirm (giảm từ 15)
         }
     def load_trained_model(self):
         """Load model đã train"""
@@ -103,14 +109,21 @@ class FaceRecognitionModel:
             if os.path.exists(self.model_path) and os.path.exists(self.mapping_path):
                 self.recognizer.read(self.model_path)
                 with open(self.mapping_path, 'rb') as f:
-                    mapping = pickle.load(f)
-                    self.label_to_user = mapping.get('label_to_user', {})
-                    self.user_to_label = mapping.get('user_to_label', {})
+                    data = pickle.load(f)
+                    self.label_to_user = data.get('label_to_user', {})
+                    self.user_to_label = data.get('user_to_label', {})
                 print(f"✓ Đã tải model với {len(self.label_to_user)} người dùng")
             else:
-                print("⚠ Chưa có model được train")
+                print("⚠ Chưa có model trained")
+                self.label_to_user = {}
+                self.user_to_label = {}
         except Exception as e:
             print(f"⚠ Lỗi tải model: {e}")
+            # Reset if load fails to avoid 'model not computed' error
+            self.label_to_user = {}
+            self.user_to_label = {}
+            # Initialize new recognizer
+            self.recognizer = cv2.face.LBPHFaceRecognizer_create()
     
     def save_trained_model(self):
         """Lưu model đã train"""
@@ -125,35 +138,56 @@ class FaceRecognitionModel:
         except Exception as e:
             print(f"⚠ Lỗi lưu model: {e}")
     
-    # ===================== ANTI-SPOOFING =====================
-    
+    def _validate_static_liveness(self, face_region, gray_face) -> tuple:
+        """
+        Phân tích tĩnh (Static Analysis) kết hợp 4 phương pháp:
+        1. Blur (Mờ)
+        2. Texture (Kết cấu LBP)
+        3. Color (Màu sắc HSV)
+        4. Edge (Viền Sobel)
+        """
+        # 1. Blur
+        blur_score = self._check_blur(gray_face)
+        
+        # 2. Texture
+        texture_score = self._check_texture(gray_face)
+        
+        # 3. Color
+        color_score = self._check_color(face_region)
+        
+        # 4. Edge
+        edge_score = self._check_edges(gray_face)
+        
+        # Weighted Voting System
+        # Texture và Color thường quan trọng nhất để phát hiện màn hình
+        final_score = (blur_score * 0.15 + 
+                      texture_score * 0.45 + 
+                      color_score * 0.25 + 
+                      edge_score * 0.15)
+        
+        details = f"B:{blur_score:.2f} T:{texture_score:.2f} C:{color_score:.2f} E:{edge_score:.2f}"
+        
+        # Ngưỡng phát hiện
+        is_real = final_score > 0.45
+        return is_real, final_score, details
+
     def check_liveness(self, face_region, gray_face, face_location=None) -> tuple:
         """
-        Kiểm tra khuôn mặt có phải là thật không (Anti-Spoofing)
-        
-        PHƯƠNG PHÁP: Face Movement Detection
-        - Yêu cầu xoay đầu nhẹ (trái/phải)
-        - Track vị trí face box qua frames
-        - Movement > 35px → REAL
-        - Đứng yên → FAKE (ảnh/màn hình)
-        
-        Args:
-            face_region: Vùng khuôn mặt màu (BGR)
-            gray_face: Vùng khuôn mặt grayscale
-            face_location: Tuple (x, y, w, h) - vị trí face box (BẮT BUỘC)
-            
-        Returns:
-            Tuple (is_real: bool, confidence: float, reason: str)
+        Kiểm tra Live-ness (Chống giả mạo)
+        Chiến lược Hybrid: Static Analysis + Movement Challenge
         """
         import time
         
-        # Fallback nếu không có face location
+        # 1. Static Analysis (Phân tích ảnh tĩnh trước)
+        static_real, static_score, static_details = self._validate_static_liveness(face_region, gray_face)
+        
+        # Nếu Static Score quá thấp -> Chắc chắn là giả -> Reject ngay
+        if static_score < 0.35:
+            return False, static_score, f"Giả mạo (Độ nét thấp) {static_details}"
+        
+        # 2. Movement Challenge (Yêu cầu di chuyển)
         if face_location is None:
-            # Dùng classical đơn giản
-            blur_score = self._check_blur(gray_face)
-            color_score = self._check_color(face_region)
-            final = (blur_score + color_score) / 2
-            return final > 0.4, final, "Classical fallback"
+            return static_real, static_score, "Static Check"
         
         x, y, w, h = face_location
         center_x = x + w // 2
@@ -168,55 +202,211 @@ class FaceRecognitionModel:
         if len(self.movement_tracking['positions']) > self.movement_tracking['max_frames']:
             self.movement_tracking['positions'].pop(0)
         
-        # Need at least 30 frames (~1 second)
-        if len(self.movement_tracking['positions']) < 30:
-            progress = len(self.movement_tracking['positions']) / 30.0
-            # QUAN TRỌNG: Return FALSE để block recognition
-            return False, progress, f"⚠ Hãy xoay đầu để xác thực... ({len(self.movement_tracking['positions'])}/30)"
-        
-        # Calculate max movement
+        # Tính toán di chuyển
         positions = self.movement_tracking['positions']
         max_movement = 0
-        
-        for i in range(len(positions)):
-            for j in range(i + 1, len(positions)):
-                dist = ((positions[i][0] - positions[j][0]) ** 2 + 
-                       (positions[i][1] - positions[j][1]) ** 2) ** 0.5
-                max_movement = max(max_movement, dist)
-        
+        if len(positions) > 1:
+            # Lấy khoảng cách xa nhất giữa các điểm
+            xs = [p[0] for p in positions]
+            ys = [p[1] for p in positions]
+            max_movement = ((max(xs)-min(xs))**2 + (max(ys)-min(ys))**2)**0.5
+            
         min_required = self.movement_tracking['min_movement']
         
-        # Kiểm tra nếu đã verified cho vị trí tương tự (trong 60s)
+        # Kiểm tra Cache (trong 60s)
         last_verified_pos = self.movement_tracking.get('last_verified_pos')
         last_verified_time = self.movement_tracking.get('last_verified_time', 0)
         
         if last_verified_pos is not None and last_verified_time > 0:
-            # Tính khoảng cách giữa vị trí hiện tại và vị trí đã verify
             pos_diff = ((current_pos[0] - last_verified_pos[0]) ** 2 +
                        (current_pos[1] - last_verified_pos[1]) ** 2) ** 0.5
             
-            # Nếu vị trí gần nhau (<30px) VÀ trong 60s → Dùng cache
-            if pos_diff < 30 and (current_time - last_verified_time) < 60.0:
-                conf = min(max_movement / min_required, 1.0)
-                return True, conf, "Đã xác minh"
-            elif pos_diff >= 30:
-                # Vị trí khác xa → Reset (người/vật khác)
-                self.movement_tracking['positions'] = []
+            # Nếu người đó vẫn ở vị trí cũ (sai số 50px) và chưa hết hạn 60s
+            if pos_diff < 50 and (current_time - last_verified_time) < 60.0:
+                # Trả về kết quả Static (vì đã verify movement rồi)
+                return static_real, static_score, "Đã xác thực"
+            elif pos_diff >= 50:
+                # Reset tracking
+                self.movement_tracking['positions'] = [current_pos]
                 self.movement_tracking['last_verified_pos'] = None
-                self.movement_tracking['last_verified_time'] = 0
-                # Tiếp tục check movement bình thường
         
-        # Check movement threshold
+        # Check Movement
         if max_movement >= min_required:
-            # PASS - enough movement
+            # OK -> Passed Movement Challenge
             self.movement_tracking['last_verified_pos'] = current_pos
             self.movement_tracking['last_verified_time'] = current_time
-            confidence = min(max_movement / (min_required * 2), 1.0)
-            return True, confidence, f"Người thật ({max_movement:.0f}px)"
+            
+            # Combine scores: Movement passed -> Boost confidence
+            final_conf = (static_score + 1.0) / 2  # Boost
+            return True, final_conf, "Người thật (Di chuyển OK)"
         else:
-            # FAIL - not enough, ask to move
-            progress = max_movement / min_required
-            return False, progress, f"Hãy xoay đầu nhẹ ({max_movement:.0f}/{min_required}px)"
+            # Chưa đủ di chuyển -> Yêu cầu người dùng
+            progress = min(max_movement / min_required, 0.9)
+            return False, progress, f"Hãy di chuyển đầu... ({int(max_movement)}/{min_required})"
+    
+    def check_liveness_for_user(self, user_id, face_region, gray_face, face_location=None, full_frame=None) -> tuple:
+        """
+        Kiểm tra Liveness cho TỪNG NGƯỜI (Per-user verification)
+        Sử dụng Directional Head Pose Challenge
+        
+        Args:
+            user_id: ID của người dùng
+            face_region: Vùng khuôn mặt màu
+            gray_face: Vùng khuôn mặt grayscale
+            face_location: (x, y, w, h)
+            full_frame: Frame đầy đủ (cần cho pose estimation)
+        
+        Returns:
+            (is_real, confidence, reason)
+        """
+        import time
+        import random
+        
+        # 1. Kiểm tra xem user đã verify chưa
+        current_time = time.time()
+        verified_users = self.movement_tracking.get('verified_users', {})
+        
+        if user_id in verified_users:
+            verify_time = verified_users[user_id]
+            # Trong vòng 300 giây (5 phút) → Dùng cache
+            if (current_time - verify_time) < 300:
+                return True, 1.0, "Đã xác thực"
+        
+        # 2. Static analysis trước
+        static_real, static_score, static_details = self._validate_static_liveness(face_region, gray_face)
+        
+        if static_score < 0.35:
+            return False, static_score, f"Giả mạo {static_details}"
+        
+        # 3. Directional Pose Challenge
+        if face_location is None or full_frame is None:
+            return False, 0.5, "Cần vị trí khuôn mặt"
+        
+        # ✅ Reset tracking nếu đổi người
+        last_tracking_id = self.movement_tracking.get('current_tracking_id')
+        if last_tracking_id != user_id:
+            self.movement_tracking['current_tracking_id'] = user_id
+            self.movement_tracking['challenge_direction'] = None
+            self.movement_tracking['challenge_start_time'] = 0
+            self.movement_tracking['challenge_frames_matched'] = 0
+        
+        # Khởi tạo challenge nếu chưa có
+        if self.movement_tracking['challenge_direction'] is None:
+            # Random chọn hướng: LEFT, RIGHT (bỏ UP/DOWN)
+            directions = ['LEFT', 'RIGHT']
+            self.movement_tracking['challenge_direction'] = random.choice(directions)
+            self.movement_tracking['challenge_start_time'] = current_time
+            self.movement_tracking['challenge_frames_matched'] = 0
+            
+            direction_vn = self.pose_estimator.get_direction_vietnamese(self.movement_tracking['challenge_direction']) if self.pose_estimator else self.movement_tracking['challenge_direction']
+            return False, 0.1, f"🎯 Xoay đầu sang {direction_vn}"
+        
+        # Kiểm tra timeout
+        elapsed = current_time - self.movement_tracking['challenge_start_time']
+        if elapsed > self.movement_tracking['challenge_timeout']:
+            # Timeout → Reset và tạo challenge mới
+            self.movement_tracking['challenge_direction'] = None
+            return False, 0.0, "⏱️ Hết thời gian! Thử lại"
+        
+        # Estimate pose nếu có PoseEstimator
+        if self.pose_estimator is None:
+            # Fallback về old method nếu không có pose estimator
+            return self._check_liveness_old_method(user_id, face_region, gray_face, face_location)
+        
+        x, y, w, h = face_location
+        pose_result = self.pose_estimator.estimate_head_pose(full_frame, face_box=(x, y, w, h))
+        
+        if pose_result is None:
+            # Không detect được pose → Yêu cầu thử lại
+            return False, 0.3, "⚠️ Không phát hiện được pose, hãy quay mặt vào camera"
+        
+        current_direction = pose_result['direction']
+        required_direction = self.movement_tracking['challenge_direction']
+        # DEBUG: In ra góc và hướng
+        pitch, yaw = pose_result['pitch'], pose_result['yaw']
+        norm_pitch = pitch if pitch >= 0 else pitch + 360
+        # print(f"DEBUG: Yaw={yaw:.1f}° | Ptch={pitch:.0f}°(Norm={norm_pitch:.0f}) → {current_direction} (Target: {required_direction})")
+        # Uncomment line above to debug
+        if current_direction == required_direction:
+            self.movement_tracking['challenge_frames_matched'] += 1
+        else:
+            # Reset nếu không match (để đảm bảo phải giữ pose ổn định)
+            self.movement_tracking['challenge_frames_matched'] = max(0, self.movement_tracking['challenge_frames_matched'] - 1)
+        
+        frames_matched = self.movement_tracking['challenge_frames_matched']
+        frames_required = self.movement_tracking['challenge_frames_required']
+        
+        # Check nếu đã đủ frames
+        if frames_matched >= frames_required:
+            # ✅ PASS
+            self.movement_tracking['verified_users'][user_id] = current_time
+            self.movement_tracking['challenge_direction'] = None  # Reset
+            return True, 1.0, "✅ Xác thực thành công!"
+        
+        # Hiển thị progress
+        direction_vn = self.pose_estimator.get_direction_vietnamese(required_direction)
+        emoji = self.pose_estimator.get_direction_emoji(required_direction)
+        progress = frames_matched / frames_required
+        
+        if current_direction == required_direction:
+            return False, progress, f"{emoji} Giữ vững! ({frames_matched}/{frames_required})"
+        else:
+            current_vn = self.pose_estimator.get_direction_vietnamese(current_direction)
+            return False, progress, f"{emoji} Xoay {direction_vn} (hiện: {current_vn})"
+    
+    def _check_liveness_old_method(self, user_id, face_region, gray_face, face_location):
+        """Fallback method nếu không có PoseEstimator"""
+        import time
+        
+        x, y, w, h = face_location
+        center_x, center_y = x + w // 2, y + h // 2
+        current_pos = (center_x, center_y)
+        current_size, current_aspect = w * h, w / max(h, 1)
+        current_time = time.time()
+        
+        # Track
+        if 'positions' not in self.movement_tracking: self.movement_tracking['positions'] = []
+        if 'sizes' not in self.movement_tracking: self.movement_tracking['sizes'] = []
+        if 'aspect_ratios' not in self.movement_tracking: self.movement_tracking['aspect_ratios'] = []
+            
+        self.movement_tracking['positions'].append(current_pos)
+        self.movement_tracking['sizes'].append(current_size)
+        self.movement_tracking['aspect_ratios'].append(current_aspect)
+        
+        max_frames = self.movement_tracking['max_frames']
+        if len(self.movement_tracking['positions']) > max_frames:
+            self.movement_tracking['positions'].pop(0)
+            self.movement_tracking['sizes'].pop(0)
+            self.movement_tracking['aspect_ratios'].pop(0)
+        
+        # Calc movement
+        positions = self.movement_tracking['positions']
+        max_movement = 0
+        if len(positions) > 1:
+            xs, ys = [p[0] for p in positions], [p[1] for p in positions]
+            max_movement = ((max(xs)-min(xs))**2 + (max(ys)-min(ys))**2)**0.5
+        
+        # Variance
+        sizes, aspect_ratios = self.movement_tracking['sizes'], self.movement_tracking['aspect_ratios']
+        size_variance = aspect_variance = 0
+        if len(sizes) > 5:
+            import numpy as np
+            size_variance = np.var(sizes) / (np.mean(sizes) ** 2) if np.mean(sizes) > 0 else 0
+            aspect_variance = np.var(aspect_ratios)
+        
+        min_required = self.movement_tracking['min_movement']
+        movement_ok = max_movement >= min_required
+        size_change_ok = size_variance > 0.0005 or aspect_variance > 0.002
+        
+        if movement_ok and size_change_ok:
+            self.movement_tracking['verified_users'][user_id] = current_time
+            return True, 1.0, f"Xác thực OK ({int(max_movement)}px)"
+        elif movement_ok and not size_change_ok:
+            return False, 0.6, "Nghi màn hình! Di chuyển gần/xa camera"
+        else:
+            progress = min(max_movement / min_required, 0.9)
+            return False, progress, f"Xoay đầu... ({int(max_movement)}/{min_required}px)"
+
     
     def _check_blur(self, gray_face) -> float:
         """
@@ -505,23 +695,14 @@ class FaceRecognitionModel:
             face_roi = cv2.resize(face_roi, (200, 200))
             face_color = frame[y:y+h, x:x+w]
             
-            # Kiểm tra Anti-Spoofing (với face location)
-            if check_liveness:
-                is_real, liveness_score, liveness_reason = self.check_liveness(
-                    face_color, face_roi, face_location=(x, y, w, h)
-                )
-            
-            # Chỉ nhận diện nếu khuôn mặt thật
-            if is_real and len(self.label_to_user) > 0:
+            # Bước 1: Nhận diện TRƯỚC để lấy user_id
+            if len(self.label_to_user) > 0:
                 try:
                     label, conf = self.recognizer.predict(face_roi)
                     
                     # LBPH: conf càng thấp càng giống (0 = hoàn toàn giống)
-                    # Chuyển thành confidence 0-1 (càng cao càng giống)
-                    if conf < 60:  # Ngưỡng CHẶT để tránh nhận nhầm
-                        # LBPH distance ~20-40 is a good match
-                        # Distance > 60 → Reject
-                        confidence = 1.0 - (conf / 60.0) ** 2
+                    if conf < 90:  # Ngưỡng nới lỏng cho nhận diện ổn định (database nhỏ <10 người)
+                        confidence = 1.0 - (conf / 90.0) ** 2
                         
                         if label in self.label_to_user:
                             user_id = self.label_to_user[label]
@@ -530,8 +711,26 @@ class FaceRecognitionModel:
                                 name = user['name']
                 except Exception as e:
                     print(f"Lỗi nhận diện: {e}")
-            elif not is_real:
-                name = "Nghi giả mạo"
+            
+            # Bước 2: Kiểm tra Liveness PER USER
+            if check_liveness and user_id:
+                is_real, liveness_score, liveness_reason = self.check_liveness_for_user(
+                    user_id, face_color, face_roi, face_location=(x, y, w, h), full_frame=frame
+                )
+                
+                # Nếu không pass liveness → Ghi đè name
+                if not is_real:
+                    name = "Chưa xác thực"
+                    user_id = None
+                    confidence = 0.0
+            elif check_liveness and not user_id:
+                # Không nhận diện được → Vẫn check static liveness
+                static_real, static_score, static_details = self._validate_static_liveness(face_color, face_roi)
+                if not static_real:
+                    name = "Nghi giả mạo"
+                    is_real = False
+                    liveness_score = static_score
+                    liveness_reason = static_details
             
             # Chuyển đổi location sang format (top, right, bottom, left)
             top, right, bottom, left = y, x + w, y + h, x
@@ -582,27 +781,42 @@ class FaceRecognitionModel:
             face_roi = cv2.resize(face_roi, (200, 200))
             face_color = frame[y:y+h, x:x+w]
             
-            # Kiểm tra Anti-Spoofing (với face location)
-            if check_liveness:
-                is_real, liveness_score, liveness_reason = self.check_liveness(
-                    face_color, face_roi, face_location=(x, y, w, h)
-                )
-            
-            # Chỉ nhận diện nếu khuôn mặt thật
-            if is_real and len(self.label_to_user) > 0:
+            # Bước 1: Nhận diện TRƯỚC để lấy user_id
+            if len(self.label_to_user) > 0 and self.recognizer:
                 try:
+                    # Catch OpenCV errors specifically
                     label, conf = self.recognizer.predict(face_roi)
-                    if conf < 60:  # Chặt hơn để tránh false positive  
-                        confidence = 1.0 - (conf / 100.0) ** 2
+                    if conf < 90:  # Ngưỡng nhận diện
+                        confidence = 1.0 - (conf / 90.0) ** 2
                         if label in self.label_to_user:
                             user_id = self.label_to_user[label]
                             user = self.db.get_user(user_id)
                             if user:
                                 name = user['name']
                 except Exception as e:
-                    print(f"Lỗi nhận diện: {e}")
-            elif not is_real:
-                name = "Nghi giả mạo"
+                    # Log once or verbose only to avoid spam
+                    # print(f"Lỗi nhận diện (có thể do model chưa ready): {e}")
+                    pass
+            
+            # Bước 2: Kiểm tra Liveness PER USER (với directional challenge)
+            if check_liveness and user_id:
+                is_real, liveness_score, liveness_reason = self.check_liveness_for_user(
+                    user_id, face_color, face_roi, face_location=(x, y, w, h), full_frame=frame
+                )
+                
+                # Nếu không pass liveness → Ghi đè name
+                if not is_real:
+                    name = "Chưa xác thực"
+                    user_id = None
+                    confidence = 0.0
+            elif check_liveness and not user_id:
+                # Không nhận diện được → Vẫn check static liveness
+                static_real, static_score, static_details = self._validate_static_liveness(face_color, face_roi)
+                if not static_real:
+                    name = "Nghi giả mạo"
+                    is_real = False
+                    liveness_score = static_score
+                    liveness_reason = static_details
             
             top, right, bottom, left = y, x + w, y + h, x
             

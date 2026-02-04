@@ -77,6 +77,27 @@ class RecognitionFrame(ctk.CTkFrame):
         camera_card = CardFrame(left_frame, title="🔍 Nhận diện khuôn mặt (Có Anti-Spoofing)")
         camera_card.grid(row=0, column=0, sticky="nsew", pady=(0, 10))
         
+        # Direction Challenge Indicator (ABOVE video)
+        self.direction_frame = ctk.CTkFrame(
+            camera_card, 
+            fg_color=COLORS["warning"],
+            corner_radius=10,
+            height=60
+        )
+        # Initially hidden - will show when challenge is active
+        # self.direction_frame.pack(padx=20, pady=(10, 5), fill="x")
+        
+        self.direction_label = ctk.CTkLabel(
+            self.direction_frame,
+            text="➡️ Xoay đầu sang PHẢI",
+            font=ctk.CTkFont(size=24, weight="bold"),
+            text_color="white"
+        )
+        self.direction_label.pack(pady=12)
+        
+        # Track if direction frame is visible
+        self.direction_visible = False
+        
         # Video frame - lớn hơn
         self.video_label = ctk.CTkLabel(
             camera_card, text="Nhấn 'Bắt đầu nhận diện' để khởi động",
@@ -338,6 +359,9 @@ class RecognitionFrame(ctk.CTkFrame):
                                     if self.sound_enabled and (current_time - self.last_spoof_warning) > self.spoof_warning_cooldown:
                                         self.sound.play_warning()
                                         self.last_spoof_warning = current_time
+                        
+                        # --- Update Direction Indicator UI ---
+                        self.update_direction_indicator(cached_results)
                                         
                         # --- Attribute Analysis (Async) ---
                         # Send task to worker
@@ -493,10 +517,20 @@ class RecognitionFrame(ctk.CTkFrame):
     def refresh_data(self):
         """Tải lại dữ liệu khuôn mặt"""
         self.face_model.load_known_faces()
+        
+        # Reset liveness cache để demo lại từ đầu
+        self.face_model.movement_tracking['positions'] = []
+        self.face_model.movement_tracking['sizes'] = []
+        self.face_model.movement_tracking['aspect_ratios'] = []
+        self.face_model.movement_tracking['last_verified_pos'] = None
+        self.face_model.movement_tracking['last_verified_time'] = 0
+        self.face_model.movement_tracking['verified_users'] = {}
+        self.face_model.movement_tracking['current_tracking_id'] = None
+        
         self.update_stats()
         self.load_history()
         self.status_label.configure(
-            text="✅ Đã tải lại dữ liệu",
+            text="✅ Đã tải lại & Reset xác thực",
             text_color=COLORS["success"]
         )
         if self.sound_enabled:
@@ -534,6 +568,44 @@ class RecognitionFrame(ctk.CTkFrame):
                 text="⚠️ Anti-Spoofing đã tắt",
                 text_color=COLORS["warning"]
             )
+    
+    def update_direction_indicator(self, results):
+        """Cập nhật UI chỉ thị hướng xoay đầu"""
+        if not results or not self.anti_spoofing_enabled:
+            # Ẩn nếu không có face hoặc anti-spoof tắt
+            if self.direction_visible:
+                self.direction_frame.pack_forget()
+                self.direction_visible = False
+            return
+        
+        # Lấy liveness_reason từ result đầu tiên
+        first_result = results[0]
+        liveness_reason = first_result.get('liveness_reason', '')
+        is_real = first_result.get('is_real', True)
+        
+        # Parse direction từ liveness_reason
+        # Format: "🎯 Xoay đầu sang TRÁI" hoặc "➡️ Giữ vững! (5/15)"
+        if liveness_reason and not is_real and ('Xoay' in liveness_reason or 'Giữ' in liveness_reason):
+            # Show direction frame if not visible
+            if not self.direction_visible:
+                self.direction_frame.pack(padx=20, pady=(10, 5), fill="x", before=self.video_label)
+                self.direction_visible = True
+            
+            # Update text
+            self.direction_label.configure(text=liveness_reason)
+            
+            # Change color based on progress
+            if 'Giữ vững' in liveness_reason:
+                self.direction_frame.configure(fg_color=COLORS["success"])
+            elif 'Hết thời gian' in liveness_reason or 'Thử lại' in liveness_reason:
+                self.direction_frame.configure(fg_color=COLORS["danger"])
+            else:
+                self.direction_frame.configure(fg_color=COLORS["warning"])
+        else:
+            # Hide if not in challenge mode
+            if self.direction_visible:
+                self.direction_frame.pack_forget()
+                self.direction_visible = False
     
     def attribute_worker(self):
         """Worker thread xử lý phân tích đặc trưng"""

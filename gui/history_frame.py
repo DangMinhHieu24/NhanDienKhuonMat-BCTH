@@ -197,13 +197,30 @@ class HistoryFrame(ctk.CTkFrame):
         
         # Thời gian check-in đầu tiên
         if stats['first_checkin']:
-            # Parse datetime string và format lại
+            # Parse datetime string và format lại chỉ lấy giờ:phút
             try:
-                from datetime import datetime
-                dt = datetime.strptime(stats['first_checkin'], "%Y-%m-%d %H:%M:%S")
+                # Try ISO format first (from datetime.now())
+                dt = datetime.fromisoformat(stats['first_checkin'])
                 first_time = dt.strftime("%H:%M")
             except:
-                first_time = stats['first_checkin'][:5] if len(stats['first_checkin']) >= 5 else "--:--"
+                try:
+                    # Try SQLite format
+                    dt = datetime.strptime(stats['first_checkin'], "%Y-%m-%d %H:%M:%S")
+                    first_time = dt.strftime("%H:%M")
+                except:
+                    # Fallback: just take first 5 chars if it looks like time
+                    time_str = str(stats['first_checkin'])
+                    if ':' in time_str:
+                        # Extract HH:MM if exists
+                        parts = time_str.split()
+                        for part in parts:
+                            if ':' in part:
+                                first_time = part[:5]
+                                break
+                        else:
+                            first_time = "--:--"
+                    else:
+                        first_time = "--:--"
         else:
             first_time = "--:--"
         self.stat_first_checkin.update_value(first_time)

@@ -222,23 +222,26 @@ class MainWindow(ctk.CTk):
         stats = self.db.get_statistics()
         
         # Card 1: Total Users
-        self.create_metric_card(
+        self.card_users = self.create_metric_card(
             metrics_frame, "Tổng người dùng", stats['total_users'], 
             "👥", COLORS["primary"]
-        ).pack(side="left", fill="x", expand=True, padx=(0, 10))
+        )
+        self.card_users.pack(side="left", fill="x", expand=True, padx=(0, 10))
         
         # Card 2: Today Attendance
         attend_rate = f"{stats['today_unique_users']}/{stats['total_users']}"
-        self.create_metric_card(
+        self.card_attend = self.create_metric_card(
             metrics_frame, "Điểm danh hôm nay", attend_rate, 
             "✅", COLORS["success"]
-        ).pack(side="left", fill="x", expand=True, padx=5)
+        )
+        self.card_attend.pack(side="left", fill="x", expand=True, padx=5)
         
         # Card 3: System Status
-        self.create_metric_card(
+        self.card_status = self.create_metric_card(
             metrics_frame, "Trạng thái hệ thống", "Hoạt động", 
             "⚡", COLORS["info"]
-        ).pack(side="left", fill="x", expand=True, padx=(10, 0))
+        )
+        self.card_status.pack(side="left", fill="x", expand=True, padx=(10, 0))
 
         # 3. Main Content Area (Split 60/40)
         content_area = ctk.CTkFrame(frame, fg_color="transparent")
@@ -322,11 +325,15 @@ class MainWindow(ctk.CTk):
             text_color=COLORS["text_secondary"]
         ).pack(anchor="w")
         
-        ctk.CTkLabel(
+        self.val_label = ctk.CTkLabel(
             info, text=str(value),
             font=ctk.CTkFont(size=20, weight="bold"),
             text_color=COLORS["text"]
-        ).pack(anchor="w")
+        )
+        self.val_label.pack(anchor="w")
+        
+        # Attach label to card for later update
+        card.value_label = self.val_label
         
         return card
 
@@ -389,6 +396,19 @@ class MainWindow(ctk.CTk):
             ctk.CTkLabel(
                 row, text="●", text_color=color, font=ctk.CTkFont(size=12)
             ).pack(side="right", padx=15)
+
+    def update_dashboard_stats(self):
+        """Cập nhật số liệu trên dashboard"""
+        stats = self.db.get_statistics()
+        
+        # Update Total Users
+        if hasattr(self, 'card_users') and hasattr(self.card_users, 'value_label'):
+            self.card_users.value_label.configure(text=str(stats['total_users']))
+            
+        # Update Attendance
+        if hasattr(self, 'card_attend') and hasattr(self.card_attend, 'value_label'):
+            attend_rate = f"{stats['today_unique_users']}/{stats['total_users']}"
+            self.card_attend.value_label.configure(text=attend_rate)
     
     def show_frame(self, name):
         """Hiển thị frame theo tên"""
@@ -399,8 +419,11 @@ class MainWindow(ctk.CTk):
         if name in self.frames:
             self.frames[name].grid()
             # Hook for home refresh
-            if name == "home" and hasattr(self, 'update_live_feed'):
-                self.update_live_feed()
+            if name == "home":
+                if hasattr(self, 'update_live_feed'):
+                    self.update_live_feed()
+                if hasattr(self, 'update_dashboard_stats'):
+                    self.update_dashboard_stats()
         
         # Update menu button states
         for btn, btn_name in self.menu_buttons:
