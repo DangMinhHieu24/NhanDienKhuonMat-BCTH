@@ -400,8 +400,8 @@ class EditUserDialog(ctk.CTkToplevel):
         self.on_save = on_save
         
         self.title(f"Sửa thông tin - {user['name']}")
-        self.geometry("450x400")
-        self.resizable(False, False)
+        self.geometry("450x550")
+        self.resizable(True, True)
         
         self.transient(parent)
         self.grab_set()
@@ -446,7 +446,7 @@ class EditUserDialog(ctk.CTkToplevel):
         
         # Buttons
         btn_frame = ctk.CTkFrame(self, fg_color="transparent")
-        btn_frame.pack(pady=20)
+        btn_frame.pack(side="bottom", pady=20)
         
         btn_cancel = ModernButton(
             btn_frame, text="Hủy",
